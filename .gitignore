@@ -21,3 +21,21 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# importação para o MongoDB
+/scripts/mongodb/node_modules
+# arquivos baixados pelo botão "Baixar dados (MongoDB)"
+*.mongodb.json
+# dados estáticos (gerados por scripts/dados-estaticos/gerar.mjs; publicados pelo GitHub Actions)
+/public/dados
+/_dados
+/_dados_novos
+/scripts/dados-estaticos/.modulos
+# dados brutos da Câmara (~5 GB, arquivos > 100 MB: o GitHub recusa o push)
+/Dados notas câmara dos deputados/
+# cache do ESLint (caminhos locais)
+.eslintcache
+# variáveis de ambiente (ex.: MONGODB_URI com usuário e senha do Atlas)
+.env
+.env.*
+/Claude outputs/

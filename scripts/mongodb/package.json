@@ -1,0 +1,15 @@
+{
+  "name": "posicionamento-parlamentares-mongodb",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Importa no MongoDB os arquivos baixados pelo app (botão \"Baixar dados (MongoDB)\" no detalhamento do deputado).",
+  "main": "importar.js",
+  "scripts": {
+    "importar": "node importar.js",
+    "verificar": "node importar.js --verificar"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "mongodb": "^6.10.0"
+  }
+}

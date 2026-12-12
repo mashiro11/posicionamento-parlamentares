@@ -32,3 +32,48 @@ const formater = new Intl.NumberFormat('pt-BR', {
   });
 
 export { groupListByFieldSumField, formater }
+
+const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+const monthShort = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+
+const formatDate = (iso, ano, mes) => {
+    if (iso) {
+        const d = new Date(iso)
+        if (!isNaN(d)) return d.toLocaleDateString('pt-BR')
+    }
+    return mes && ano ? `${String(mes).padStart(2, '0')}/${ano}` : '-'
+}
+
+const formatCnpjCpf = (v) => {
+    if (!v) return ''
+    const s = String(v).replace(/\D/g, '')
+    if (s.length === 14) return s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+    if (s.length === 11) return s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+    return v
+}
+
+// Critério de ordenação: 'nome', 'total' ou o nome de uma categoria (tipoDespesa)
+const valorDoCriterio = (entry, criterio) =>
+    criterio === 'total' ? entry.total : ((entry.byCategory && entry.byCategory[criterio]) || 0)
+
+/**
+ * Ordena deputados por nome ou por gasto. Deputados cujas despesas ainda não
+ * foram totalmente baixadas ficam sempre no fim (em ordem alfabética).
+ */
+const ordenarDeputados = (lista, getEntry, criterio, direcao) => {
+    const sinal = direcao === 'asc' ? 1 : -1
+    const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')
+    if (criterio === 'nome')
+        return lista.slice().sort((a, b) => sinal * porNome(a, b))
+    const prontos = []
+    const pendentes = []
+    lista.forEach((d) => {
+        const entry = getEntry(d)
+        if (entry && entry.status === 'done') prontos.push({ d, v: valorDoCriterio(entry, criterio) })
+        else pendentes.push(d)
+    })
+    prontos.sort((a, b) => sinal * (a.v - b.v) || porNome(a.d, b.d))
+    return [...prontos.map((p) => p.d), ...pendentes.sort(porNome)]
+}
+
+export { monthNames, monthShort, formatDate, formatCnpjCpf, valorDoCriterio, ordenarDeputados }

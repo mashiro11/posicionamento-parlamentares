@@ -18,6 +18,7 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
+    "dados": "node scripts/dados-estaticos/gerar.mjs --saida public/dados",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "predeploy": "npm run build",

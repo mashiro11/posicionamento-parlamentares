@@ -1,0 +1,51 @@
+# Os dados vêm da API pública da Câmara (https://dadosabertos.camara.leg.br),
+# acessada diretamente pelo navegador — não há back-end nem banco de dados.
+#
+#   Desenvolvimento (hot reload):  docker compose up --build
+#                                  -> http://localhost:3000
+#   Produção (nginx):              docker compose --profile prod up --build web
+#                                  -> http://localhost:8080
+
+services:
+  # Servidor de desenvolvimento do React: alterações em src/ e public/
+  # são aplicadas no navegador sem reiniciar o container.
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    image: posicionamento-parlamentares:dev
+    container_name: posicionamento-parlamentares-dev
+    ports:
+      - "3000:3000"
+    volumes:
+      # Código-fonte da sua máquina montado dentro do container
+      - ./src:/app/src
+      - ./public:/app/public
+      # Mantém o node_modules instalado no container (Linux), sem ser
+      # sobrescrito pelo node_modules do Windows
+      - node_modules:/app/node_modules
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    # O react-scripts 4 encerra o servidor se não houver um terminal aberto
+    stdin_open: true
+    tty: true
+
+  # Build de produção servido pelo nginx (só sobe com --profile prod)
+  web:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: prod
+      args:
+        PUBLIC_URL: /
+    image: posicionamento-parlamentares:latest
+    container_name: posicionamento-parlamentares
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  node_modules:

@@ -1,40 +1,100 @@
 import React from 'react'
-import { request } from '../../request.js'
-import '../Deputado/styles.css'
+import '../Charts/charts.css'
 import Button from '@material-ui/core/Button'
-import {formater} from '../../utils.js'
+import { FaixaLegislaturas } from '../Charts'
+import { formater } from '../../utils.js'
+import { linkRelatadas } from '../../projetos.js'
 
-const DeputadoListItem = ({deputado, selected, detailed, onClose, requestDespesas, onClick}) => {
+const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
 
-    const despesaResumo = deputado.despesasDownloaded? deputado.despesas.reduce((acc, despesa) => 
-        (
-            {
-                total: acc.total + despesa.valorLiquido,
-                start: Math.min(despesa.ano, acc.start),
-                end: Math.max(acc.end, despesa.ano) 
-            }
-        ), {total: 0, start: 9999, end: 0})
-        : {total: 0, start: 9999, end: 0}
+const statusText = (entry, filaPausada) => {
+  if (!entry) return 'Despesas não carregadas'
+  if (entry.status === 'pending') {
+    if (entry.despesas.length || entry.progress) return `Pausado (${Math.floor(100 * entry.progress)}%)`
+    return filaPausada ? 'Na fila (pausado)' : 'Na fila de download'
+  }
+  if (entry.status === 'error') return 'Erro ao baixar despesas'
+  return `Baixando despesas… ${Math.floor(100 * (entry.progress || 0))}%`
+}
 
-    return(
-    <Button onClick={onClick? onClick : null}>
-      <div className='retrato'>
-        <div>
-          <img src={deputado.urlFoto} style={{maxWidth: 70, borderRadius: 30}}/>
-        </div>
-        <div style={{fontSize: 12}}>{deputado.nome}</div>
-        <div style={{fontSize: 12}}>{deputado.nomeCivil}</div>
-        <div style={{fontSize: 14}}>{deputado.siglaPartido} - {deputado.siglaUf}</div>
-        {deputado.despesasDownloaded ?
+/**
+ * Cartão do deputado, em duas colunas:
+ * - à esquerda: foto, nome, partido/UF e o gasto da legislatura atual (usado na ordenação);
+ * - à direita: faixa com as legislaturas em que participou e a barra de gastos de cada uma,
+ *   nas mesmas cores do gráfico detalhado.
+ */
+const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) => {
+  const done = entry && entry.status === 'done'
+  const categoriaSelecionada = criterio && criterio !== 'nome' && criterio !== 'total'
+  const participou = resumo && resumo.participou && resumo.participou.length ? resumo.participou : (resumo ? resumo.legs : [])
+
+  return (
+    <Button onClick={() => onSelect && onSelect(deputado)} style={{ padding: 0, alignItems: 'stretch', textTransform: 'none' }}>
+      <div className="cartao">
+        <div className="cartao-info">
+          <img src={deputado.urlFoto} alt={deputado.nome} />
+          <div className="cartao-nome">{deputado.nome}</div>
+          <div className="cartao-partido">{deputado.siglaPartido} - {deputado.siglaUf}</div>
+
+          {/* O gasto de cada legislatura (inclusive a atual) e o progresso do download ficam
+              na faixa lateral; aqui só o que não aparece lá. */}
+          {done ? (
+            categoriaSelecionada && (
+              <div className="cartao-sub" title={`${criterio} (legislatura atual)`}>
+                Categoria: <strong>{formater.format(entry.byCategory[criterio] || 0)}</strong>
+              </div>
+            )
+          ) : (
+            entry && entry.status === 'loading' ? null : <div className="cartao-sub">{statusText(entry, filaPausada)}</div>
+          )}
+
+
+          {/* Projetos: só as quantidades (o detalhamento fica na tela do deputado) */}
+          <div className="cartao-projetos">
+            {resumo && resumo.projetos && resumo.projetos.status === 'done' ? (
+              <div title={`${resumo.projetos.sancionados} transformado(s) em norma jurídica; ${resumo.projetos.emTramitacao} em tramitação`}>
+                <div>Projetos protocolados: <strong>{resumo.projetos.protocolados}</strong></div>
+                <div title="Aprovados e sancionados">Aprov./sancionados: <strong>{resumo.projetos.aprovadosESancionados}</strong></div>
+              </div>
+            ) : resumo && resumo.projetos && resumo.projetos.status !== 'error' ? (
+              <div>Projetos: carregando… {Math.floor(100 * (resumo.projetos.progress || 0))}%</div>
+            ) : (
+              <div>Projetos: {resumo && resumo.projetos ? 'erro ao carregar' : 'não carregados'}</div>
+            )}
             <div>
-                <div>Despesa: {despesaResumo.start}-{despesaResumo.end}</div>
-                <div>{formater.format(despesaResumo.total)}</div>
+              Relatados:{' '}
+              {/* o cartão inteiro é um botão: um <a> aqui dentro seria HTML inválido */}
+              <span role="link" tabIndex={-1} className="cartao-link"
+                onClick={(e) => { e.stopPropagation(); window.open(linkRelatadas(deputado.id), '_blank', 'noopener,noreferrer') }}
+                title="Abre a lista no portal da Câmara (a API pública não fornece relatorias)">
+                ver no portal ↗
+              </span>
             </div>
-            : <div>Baixando despesas...({deputado.progress? Math.floor(100*deputado.progress) : 0 }%)<br/></div>
-        }
+          </div>
+        </div>
+
+        <div className="cartao-faixa">
+          <div className="cartao-faixa-titulo">
+            Legislaturas{resumo && !resumo.historicoConhecido ? '…' : ` (${participou.length})`}
+          </div>
+          <FaixaLegislaturas legs={participou} atual={deputado.idLegislatura}
+            formatValue={formater.format} compactValue={compact.format} />
+        </div>
       </div>
     </Button>
   )
 }
 
-export default DeputadoListItem
+// Assinatura do resumo: o cartão só re-renderiza quando os dados DESTE deputado mudam
+const assinatura = (resumo) => (resumo
+  ? (resumo.participou || resumo.legs).map((l) => `${l.id}:${l.status}:${Math.round(l.total)}:${Math.floor(10 * (l.progress || 0))}`).join('|')
+    + (resumo.concluido ? '!' : '') + (resumo.historicoConhecido ? 'h' : '')
+    + (resumo.projetos ? `|p:${resumo.projetos.status}:${resumo.projetos.protocolados}:${resumo.projetos.aprovadosESancionados}:${Math.floor(10 * resumo.projetos.progress)}` : '')
+  : '')
+
+const iguais = (a, b) =>
+  a.deputado === b.deputado && a.entry === b.entry && a.criterio === b.criterio &&
+  a.onSelect === b.onSelect && a.filaPausada === b.filaPausada &&
+  assinatura(a.resumo) === assinatura(b.resumo)
+
+export default React.memo(Cartao, iguais)

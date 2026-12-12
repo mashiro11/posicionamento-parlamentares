@@ -1,3 +1,17 @@
+# Posicionamento parlamentar
+
+Gastos da cota parlamentar (CEAP) e projetos dos deputados federais, a partir da API de Dados Abertos da Câmara.
+
+## Publicação e dados estáticos
+
+O site é publicado no GitHub Pages pelo workflow `.github/workflows/pages.yml`, junto com arquivos JSON
+pré-gerados (pasta `/dados`) que o app lê no lugar de milhares de consultas à API. A API continua
+sendo usada quando os arquivos não existem e quando o usuário pede os dados mais recentes.
+
+- Gerar os dados localmente (alguns deputados, para testar): `npm run dados -- --max 10`
+- Detalhes, limites e configuração do repositório: [scripts/dados-estaticos/README.md](scripts/dados-estaticos/README.md)
+- Exportação para o MongoDB: [scripts/mongodb/README.md](scripts/mongodb/README.md)
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).

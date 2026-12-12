@@ -1,0 +1,119 @@
+# Publica o app no GitHub Pages junto com os dados estáticos (pasta /dados).
+#
+# - Todo dia (agendado) ou pelo botão "Run workflow": consulta a API da Câmara só o que
+#   pode ter mudado (legislatura atual e projetos em tramitação) e reaproveita o resto.
+# - A cada push na main: republica o app com os dados da execução anterior, sem consultar a API.
+#
+# Os dados NÃO são guardados no git: ficam no cache do GitHub Actions entre as execuções
+# (e, se o cache tiver expirado, são lidos do próprio site publicado).
+#
+# Requisito: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Ver scripts/dados-estaticos/README.md.
+
+name: Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *' # todo dia às 06:17 UTC (03:17 em Brasília)
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'atualizar = consulta a API da Câmara; reaproveitar = só republica os dados atuais'
+        type: choice
+        options: [atualizar, reaproveitar]
+        default: atualizar
+      limite_minutos:
+        description: 'Tempo máximo consultando a API (minutos)'
+        default: '300'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Uma publicação por vez; a que está rodando não é cancelada
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 16: o react-scripts 4 não funciona com Node 17+ sem --openssl-legacy-provider
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 16
+          cache: npm
+
+      - run: npm ci
+
+      - name: Configurar o GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build do app
+        run: npm run build
+        env:
+          CI: false # avisos do ESLint não devem interromper o build
+          GENERATE_SOURCEMAP: false
+
+      - name: Restaurar os dados da execução anterior
+        uses: actions/cache/restore@v4
+        with:
+          path: _dados
+          key: dados-${{ github.run_id }}
+          restore-keys: dados-
+
+      - name: Gerar os dados estáticos
+        env:
+          MODO: ${{ github.event_name == 'push' && 'reaproveitar' || inputs.modo || 'atualizar' }}
+          LIMITE: ${{ inputs.limite_minutos || '300' }}
+          SITE: ${{ steps.pages.outputs.base_url }}
+        run: |
+          node scripts/dados-estaticos/gerar.mjs \
+            --saida _dados_novos \
+            --anterior _dados \
+            --anterior-url "$SITE/dados" \
+            --modo "$MODO" \
+            --limite-minutos "$LIMITE"
+
+      - name: Incluir os dados no site
+        id: dados
+        run: |
+          if [ -f _dados_novos/indice.json ]; then
+            rm -rf _dados
+            mv _dados_novos _dados
+            cp -r _dados build/dados
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+            du -sh build/dados
+          else
+            echo "Sem dados estáticos: o app usará a API da Câmara."
+          fi
+
+      - name: Guardar os dados para a próxima execução
+        if: steps.dados.outputs.publicar == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: _dados
+          key: dados-${{ github.run_id }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4

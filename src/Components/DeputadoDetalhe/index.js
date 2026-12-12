@@ -1,0 +1,151 @@
+import React from 'react'
+import Tabs from '@material-ui/core/Tabs'
+import Tab from '@material-ui/core/Tab'
+import Despesas from '../Despesas'
+import Projetos from '../Projetos'
+import ExportarMongo from '../ExportarMongo'
+import { getJson } from '../../request.js'
+import { formater } from '../../utils.js'
+import { cotaMensal } from '../../auxData.js'
+import { legislaturaAtual, getLegislatura, PRIMEIRA_LEGISLATURA_COM_DESPESAS } from '../../legislaturas.js'
+import '../Charts/charts.css'
+
+const Legislaturas = ({ atual, participou, selecionada, onSelect }) => {
+  const ids = participou && participou.length ? participou : [atual]
+  const inicio = Math.min(PRIMEIRA_LEGISLATURA_COM_DESPESAS, ...ids)
+  const lista = []
+  for (let id = inicio; id <= atual; id++) lista.push(getLegislatura(id))
+  return (
+    <div className="legislaturas">
+      {lista.map((l) => {
+        const fez = ids.includes(l.id)
+        const temDados = l.id >= PRIMEIRA_LEGISLATURA_COM_DESPESAS
+        const clicavel = fez && temDados
+        const classes = ['leg', fez ? 'participou' : '', l.id === selecionada ? 'selected' : '', fez && !temDados ? 'sem-dados' : '']
+        return (
+          <button
+            key={l.id}
+            type="button"
+            className={classes.join(' ')}
+            disabled={!clicavel}
+            onClick={() => clicavel && onSelect(l.id)}
+            title={
+              !fez ? 'Não participou desta legislatura'
+                : !temDados ? 'Participou, mas a API só tem despesas a partir de 2008'
+                  : 'Participou — clique para ver as despesas desta legislatura'
+            }
+          >
+            <strong>{l.id}ª</strong>
+            {l.inicio}–{l.fim}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Origem dos dados exibidos: arquivos publicados (com data) ou API, e botão para buscar a versão atual
+const OrigemDosDados = ({ entry, onAtualizar }) => {
+  if (!entry || entry.status !== 'done' || !entry.fonte) return null
+  const data = entry.atualizadoEm ? new Date(entry.atualizadoEm) : null
+  const quando = data && !isNaN(data) ? data.toLocaleDateString('pt-BR') : null
+  if (entry.fonte === 'api') {
+    return <div className="muted" style={{ fontSize: 12, margin: '6px 0' }}>Dados consultados agora na API da Câmara{quando ? ` (${quando})` : ''}.</div>
+  }
+  return (
+    <div className="muted" style={{ fontSize: 12, margin: '6px 0' }}>
+      Dados publicados{quando ? ` em ${quando}` : ''}.{' '}
+      {onAtualizar && (
+        <button type="button" className="link-button" onClick={onAtualizar}
+          style={{ background: 'none', border: 'none', padding: 0, color: '#1565c0', cursor: 'pointer', textDecoration: 'underline', font: 'inherit' }}>
+          Buscar dados mais recentes na API da Câmara
+        </button>
+      )}
+    </div>
+  )
+}
+
+const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, exportacao, prioritize, atualizarDaApi }) => {
+  const [aba, setAba] = React.useState(0) // 0: gastos, 1: projetos
+  const atual = deputado.idLegislatura || legislaturaAtual()
+  const [legislatura, setLegislatura] = React.useState(atual)
+  const [participou, setParticipou] = React.useState(null)
+  const [detalhes, setDetalhes] = React.useState(null)
+
+  // Coloca o deputado (na legislatura escolhida) na frente da fila de download
+  React.useEffect(() => {
+    prioritize(deputado, legislatura)
+  }, [deputado, legislatura, prioritize])
+
+  React.useEffect(() => {
+    let cancelado = false
+    setLegislatura(atual)
+    setParticipou(null)
+    getJson(`deputados/${deputado.id}`)
+      .then((r) => !cancelado && setDetalhes(r.dados))
+      .catch(() => {})
+    getJson(`deputados/${deputado.id}/historico`)
+      .then((r) => {
+        if (cancelado) return
+        const ids = Array.from(new Set((r.dados || []).map((h) => h.idLegislatura))).sort((a, b) => a - b)
+        setParticipou(ids.length ? ids : [atual])
+      })
+      .catch(() => !cancelado && setParticipou([atual]))
+    return () => { cancelado = true }
+  }, [deputado.id, atual])
+
+  const entry = getEntry(deputado, legislatura)
+  const leg = getLegislatura(legislatura)
+  const gabinete = detalhes && detalhes.ultimoStatus && detalhes.ultimoStatus.gabinete
+
+  return (
+    <div style={{ textAlign: 'left' }}>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+        <img src={deputado.urlFoto} alt={deputado.nome} style={{ maxWidth: 110, borderRadius: 20 }} />
+        <div>
+          <h2 style={{ margin: '0 0 4px' }}>{deputado.nome}</h2>
+          {detalhes && detalhes.nomeCivil && <div className="muted">{detalhes.nomeCivil}</div>}
+          <div>{deputado.siglaPartido} — {deputado.siglaUf}</div>
+          {deputado.email && <div><a href={`mailto:${deputado.email}`}>{deputado.email}</a></div>}
+          {(deputado.tel || (gabinete && gabinete.telefone)) && <div>Tel.: {deputado.tel || `(61) ${gabinete.telefone}`}</div>}
+          {cotaMensal[deputado.siglaUf] && (
+            <div className="muted">Cota parlamentar mensal ({deputado.siglaUf}): {formater.format(cotaMensal[deputado.siglaUf])}</div>
+          )}
+          {exportacao && <ExportarMongo deputado={deputado} exportacao={exportacao} />}
+        </div>
+      </div>
+
+      <Tabs value={aba} onChange={(e, v) => setAba(v)} indicatorColor="primary" style={{ marginTop: 12, borderBottom: '1px solid #e5e7eb' }}>
+        <Tab label="Gastos" />
+        <Tab label="Projetos" />
+      </Tabs>
+
+      {aba === 0 ? (
+        <>
+          <h4 style={{ marginBottom: 0 }}>Legislaturas {participou === null && <span className="muted">(carregando histórico…)</span>}</h4>
+          <div className="muted">Em destaque, as legislaturas em que participou. Clique para ver as despesas de cada uma.</div>
+          <Legislaturas atual={atual} participou={participou} selecionada={legislatura} onSelect={setLegislatura} />
+
+          <OrigemDosDados entry={entry}
+            onAtualizar={atualizarDaApi && legislatura === atual ? () => atualizarDaApi(deputado, legislatura) : null} />
+          <Despesas
+            key={`${deputado.id}-${legislatura}`}
+            entry={entry}
+            uf={deputado.siglaUf}
+            periodoLegislatura={`${leg.id}ª (${leg.inicio}–${leg.fim})`}
+            onRetry={() => prioritize(deputado, legislatura)}
+          />
+        </>
+      ) : (
+        <>
+          <OrigemDosDados entry={getProjetos ? getProjetos(deputado) : null}
+            onAtualizar={atualizarDaApi ? () => atualizarDaApi(deputado, atual) : null} />
+          <Projetos deputado={deputado} entry={getProjetos ? getProjetos(deputado) : null}
+            onCarregar={() => prioritize(deputado, atual)} />
+        </>
+      )}
+    </div>
+  )
+}
+
+export default DeputadoDetalhe

@@ -1,0 +1,19 @@
+# Não enviar para o build do Docker
+node_modules
+build
+.dist
+.git
+.gitignore
+.eslintcache
+npm-debug.log*
+Dockerfile
+docker-compose.yml
+
+# Arquivos anuais da Câmara (vários GB) — não são usados pelo app
+Dados notas câmara dos deputados
+
+# Dados estáticos gerados localmente (centenas de MB); sem eles o app usa a API
+public/dados
+_dados
+_dados_novos
+scripts/dados-estaticos/.modulos

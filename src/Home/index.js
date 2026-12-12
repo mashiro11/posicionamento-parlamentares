@@ -1,315 +1,298 @@
 import React from 'react'
-import Deputado from '../Components/Deputado'
 import DeputadoListItem from '../Components/DeputadoListItem'
+import DeputadoDetalhe from '../Components/DeputadoDetalhe'
 import RepresentationBox from '../Components/RepresentationBox'
 import MesaDiretora from '../Components/MesaDiretora'
-import UsableChip from '../Components/UsableChip'
+import GroupDeputados from '../Components/GroupDeputados/GroupDeputados.js'
+import SaveDataButton from '../Components/SaveDataButton';
+import '../Components/Charts/charts.css'
+import { LegendaFixa } from '../Components/Charts'
 
-import Chip from '@material-ui/core/Chip'
 import Tabs from '@material-ui/core/Tabs'
 import Tab from '@material-ui/core/Tab'
+import Modal from '@material-ui/core/Modal'
+import Paper from '@material-ui/core/Paper'
 import Button from '@material-ui/core/Button'
+import ButtonGroup from '@material-ui/core/ButtonGroup'
+import LinearProgress from '@material-ui/core/LinearProgress'
 
-import { estados } from '../auxData.js'
-import GroupDeputados from '../Components/GroupDeputados/GroupDeputados.js'
-import fs from 'fs'
+import { estados, tiposDespesas, verbaDeGabinete } from '../auxData.js'
+import { formater, ordenarDeputados } from '../utils.js'
 
-const Home = ({deputados, partidos, mesaDiretora}) => {
-  const [state, setState] = React.useState({
-    noShowPartido: [],
-    noShowEstado:[],
-    groupBy: 0,
-    groups: ['estado', 'partido'],
-    searchDeputado: '',
-    deputadoDetailed: {},
-    deputadoKept: {},
-    deputadosPorEstado: [],
-    deputadosPorPartido: []
+const groupColors = ["#72cb26", "#345718", "#e68d8d", "#7d1e1e","#d6ab4d",
+                "#694e10", "#c1c920", "#7d8226", "#638224", "#97bd4c",
+                "#1d6910", "#24a390", "#17edd0", "#11c0db", "#5a8991",
+                "#075ab8", "#63a2eb", "#08356b", "#545699", "#9495e0",
+                "#472894", "#675c80", "#9241d1", "#410073", "#9f46b5",
+                "#871875", "#857e84"]
+
+const agrupar = (deputados, campo, nomeDoGrupo) =>
+  deputados.reduce((acc, deputado) => {
+    const found = acc.find(a => a.title === deputado[campo])
+    if(found){
+      found.list.push(deputado)
+      return acc
+    }
+    return [...acc, {
+      title: deputado[campo],
+      name: nomeDoGrupo ? nomeDoGrupo(deputado[campo]) : undefined,
+      list: [deputado],
+      color: groupColors[acc.length % groupColors.length]
+    }]
+  }, [])
+
+const nomeDoEstado = (sigla) => { const e = estados.find(e => e.sigla === sigla); return e ? e.nome : sigla }
+
+const dataCurta = (iso) => {
+  const d = iso ? new Date(iso) : null
+  return d && !isNaN(d) ? d.toLocaleDateString('pt-BR') : '?'
+}
+
+const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDiretora, getEntry, getResumo, getProjetos, exportacao, prioritize, loadingDeputado, loadingEntry,
+               loaderStatus, carregarTodos, pausarCarregamento, carregarFila, pausarFila}) => {
+  const [groupBy, setGroupBy] = React.useState(0)           // 0: Estado, 1: Partido, 2: Todos
+  const [orderGroupsBy, setOrderGroupsBy] = React.useState(0) // 0: A-Z, 1: Quantidade, 2: Gasto do grupo
+  const [criterio, setCriterio] = React.useState('nome')   // 'nome' | 'total' | categoria
+  const [direcao, setDirecao] = React.useState('desc')     // 'asc' | 'desc'
+  const [selecionado, setSelecionado] = React.useState(null)
+
+  const onSelect = React.useCallback((deputado) => {
+    setSelecionado(deputado)
+    prioritize(deputado)
+  }, [prioritize])
+
+  const onDetailedClose = () => setSelecionado(null)
+
+  // Sempre usa o objeto da lista principal (se existir) para ler o estado do download
+  const deputadoDetalhado = selecionado
+    ? (deputados.find(d => d.id === selecionado.id) || selecionado)
+    : null
+
+  const entryAtual = React.useCallback((d) => getEntry(d), [getEntry])
+
+  const filaAtiva = (fila) => !!(fila && fila.started && !fila.paused && fila.pending > 0)
+  const filaGeral = loaderStatus.queues.todos || {}
+  const carregandoTodos = filaAtiva(filaGeral)
+  const filaAtual = loaderStatus.currentQueue ? loaderStatus.queues[loaderStatus.currentQueue] : null
+  // Deputados que estão numa fila em andamento (ou com prioridade): "Na fila" x "Na fila (pausado)"
+  const emFilaAtiva = React.useMemo(() => new Set(loaderStatus.runningKeys), [loaderStatus.runningKeys])
+  const nomeDaFila = (nome) => {
+    if (!nome || nome === 'todos') return 'geral'
+    const [tipo, valor] = nome.split(':')
+    return tipo === 'estado' ? nomeDoEstado(valor) : valor
+  }
+
+  // "Pronto" = todas as legislaturas do deputado carregadas; a ordenação usa a legislatura atual
+  const prontos = deputados.filter(d => getResumo(d).concluido).length
+  const prontosAtual = deputados.filter(d => { const e = getEntry(d); return e && e.status === 'done' }).length
+  const erros = deputados.filter(d => { const e = getEntry(d); return e && e.status === 'error' }).length
+
+  // Categorias disponíveis para ordenação (as que aparecem nos dados já baixados)
+  const categorias = React.useMemo(() => {
+    const set = new Set()
+    deputados.forEach(d => {
+      const e = getEntry(d)
+      if(e && e.byCategory) Object.keys(e.byCategory).forEach(c => set.add(c))
+    })
+    if(set.size === 0) tiposDespesas.forEach(t => set.add(t.nome))
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [deputados, getEntry])
+
+  const ordenar = (lista) => ordenarDeputados(lista, entryAtual, criterio, direcao)
+
+  const totalDoGrupo = (group) => group.list.reduce((acc, d) => {
+    const e = getEntry(d)
+    return acc + (e && e.status === 'done' ? e.total : 0)
+  }, 0)
+
+  const ordenarGrupos = (grupos) => grupos.slice().sort((a, b) => {
+    switch(orderGroupsBy){
+      case 1: return b.list.length - a.list.length
+      case 2: return (direcao === 'asc' ? 1 : -1) * (totalDoGrupo(a) - totalDoGrupo(b))
+      default: return (a.name || a.title).localeCompare(b.name || b.title, 'pt-BR')
+    }
   })
 
-  const [allData, setAllData] = React.useState("")
+  const style = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-around' }
 
-  const [orderBy, setOrderEstadoBy] = React.useState(0)
-
-  const colors = ["#72cb26", "#345718", "#e68d8d", "#7d1e1e","#d6ab4d", 
-                  "#694e10", "#c1c920", "#7d8226", "#638224", "#97bd4c", 
-                  "#1d6910", "#24a390", "#17edd0", "#11c0db", "#5a8991",
-                  "#075ab8", "#63a2eb", "#08356b", "#545699", "#9495e0",
-                  "#472894", "#675c80", "#9241d1", "#410073", "#9f46b5",
-                  "#871875", "#857e84"
-                 ]
-
-  React.useEffect(()=>{
-    setState({...state,
-      deputadosPorEstado: deputados.reduce((acc, deputado) => {
-                            let found = acc.find(a => a.title === deputado.siglaUf)
-                            if(!found)
-                              return [...acc, {title: deputado.siglaUf, name: estados.find(e => e.sigla === deputado.siglaUf).nome, list: [deputado], color: colors[acc.length % colors.length]}]
-                            else{
-                              found.list.push(deputado)
-                              return acc
-                            }
-                          } , []),
-      deputadosPorPartido: deputados.reduce((acc, deputado) => {
-                            let found = acc.find(a => a.title === deputado.siglaPartido)
-                            if(!found)
-                              return [...acc, {title: deputado.siglaPartido, list: [deputado], color: colors[acc.length % colors.length]}]
-                            else{
-                              found.list.push(deputado)
-                              return acc
-                            }
-                          } , [])
-    })
-  }, [deputados])
-
-  const onPartidoSelect = (partido) =>
-    setState({...state, noShowPartido: [...state.noShowPartido.filter( noS => partido !== noS)] })
-
-  const onPartidoDeselect = (partido) =>
-    setState({...state, noShowPartido: [...state.noShowPartido, partido]})
-
-  const onEstadoSelect = (estado) =>
-    setState({...state, noShowEstado: [...state.noShowEstado.filter( noS => estado !== noS)] })
-
-  const onEstadoDeselect = (estado) =>
-    setState({...state, noShowEstado: [...state.noShowEstado, estado]})
-
-  const handleGroupBy = (event, value) =>
-    setState({...state, groupBy: value})
-
-  const handleOrderBy = (event, value) =>
-    setOrderEstadoBy(value)
-
-  const onSearchChange = (e) =>
-    setState({...state, searchDeputado: e.target.value.toLowerCase()})
-
-  const style = {
-    display: 'flex', flexWrap: 'wrap',
-    justifyContent: 'space-around'
+  const mostrarGrupos = (grupos, mostrarCota, tipo) => {
+    const ordenados = ordenarGrupos(grupos).map(g => ({ ...g, list: ordenar(g.list) }))
+    // Escala comum das barras dos grupos: o maior gasto entre os grupos
+    const maxTotal = Math.max(0, ...ordenados.map(totalDoGrupo))
+    return (
+      <div>
+        <RepresentationBox configList={ordenados}/>
+        <div className="fila-status" style={{ maxWidth: 980 }}>
+          Barra de cada grupo: soma dos gastos dos deputados na legislatura atual, por categoria
+          (o comprimento é proporcional ao grupo com maior gasto).
+        </div>
+        <LegendaFixa/>
+        {ordenados.map((group, index) =>
+          <GroupDeputados key={group.title} index={index} group={group} getEntry={entryAtual} getResumo={getResumo}
+            criterio={criterio} onSelect={onSelect} style={style} mostrarCota={mostrarCota}
+            maxTotal={maxTotal}
+            emFilaAtiva={emFilaAtiva}
+            fila={loaderStatus.queues[`${tipo}:${group.title}`]}
+            baixandoAgora={loaderStatus.currentQueue === `${tipo}:${group.title}`}
+            onCarregar={() => carregarFila(`${tipo}:${group.title}`, group.list)}
+            onPausar={() => pausarFila(`${tipo}:${group.title}`)}/>
+        )}
+      </div>
+    )
   }
 
-  const onDeputadoEnter = (deputado) => () => {}//setState({...state, deputadoDetailed: deputado })
-
-  const onDeputadoExit = () => setState({...state, deputadoDetailed: state.deputadoKept })
-  const onDeputadoClick = (deputado) => () => setState({...state, deputadoDetailed: deputado, deputadoKept: deputado})
-
-  const onDetailedClose = () => setState({...state, deputadoDetailed: {}, deputadoKept: {}})
-
-  const onFilterChange = type => e => {
-    switch(e.target.value){
-      case 'Todos':
-        setState({...state, [`noShow${type}`]:[]})
-        break
-      case 'Nenhum':
-        setState({...state, [`noShowPartido${type}`]: partidos.reduce((acc, partido) => [...acc, partido.sigla], [])})
-        break
+  const conteudo = () => {
+    switch(groupBy){
+      case 0: return mostrarGrupos(agrupar(deputados, 'siglaUf', nomeDoEstado), true, 'estado')
+      case 1: return mostrarGrupos(agrupar(deputados, 'siglaPartido'), false, 'partido')
       default:
-
-        break
-    }
-  }
-
-  const filterDeputados = (pos, deputados) => {
-    let filtered = deputados
-      .filter( deputado => !state.noShowPartido.find( noS => noS === deputado.siglaPartido))
-      .filter( deputado => !state.noShowEstado.find( noS => noS === deputado.siglaUf))
-      .filter( deputado => pos.pos === deputado.posicao)
-      .filter( deputado => state.searchDeputado === '' || deputado.nome.toLowerCase().includes(state.searchDeputado) )
-
-      return(
-        <div>
-          <div>{pos.title}: {filtered.length}</div>
+        return (
           <div style={style}>
-            {filtered.map( (deputado, index) =>
-              <div onMouseEnter={onDeputadoEnter(deputado)}
-              onClick={onDeputadoClick(deputado)}
-              onMouseLeave={onDeputadoExit}>
-                <Deputado key={index} deputado={deputado}
-                  selected={deputado === state.deputadoKept}
-                />
-              </div>
+            {ordenar(deputados).map(deputado =>
+              <DeputadoListItem key={deputado.id} deputado={deputado} entry={getEntry(deputado)} resumo={getResumo(deputado)}
+                criterio={criterio} onSelect={onSelect}
+                filaPausada={(() => { const e = getEntry(deputado); return !(e && emFilaAtiva.has(e.key)) })()}/>
             )}
           </div>
-        </div>
-      )
-  }
-
-  const applySort = (groupByList) => {
-    return groupByList.toSorted( (a, b) => {
-      switch(orderBy){
-        case 0:
-          return a.name > b.name? 1 : (b.name > a.name? -1 : 0)
-        case 1:
-          return b.list.length - a.list.length 
-      } 
-    })
-  }
-
-  const applyDeputadoFilters = (deputados) => {
-    return deputados.filter(d => d.nome.includes)
-  }
-
-  const showDeputadosByCriteria = (criteria) => {
-      let sorted
-      switch(criteria){
-        case 'posicionamento':
-          return (
-            <div>
-              <div>Fonte: <a href='https://datastudio.google.com/u/0/reporting/26c8c95c-175f-4ca3-888d-0bfbccf73e1b/page/5KGxB'>Placar do Impeachment</a> </div>
-              <div style={style}>
-                {[{pos: 'contrario', title: 'CONTRÁRIOS' },
-                  {pos:'none', title: 'SEM DEFINIÇÃO'},
-                  {pos:'favoravel', title: 'FAVORÁVEIS'},]
-                  .map((pos, index) =>
-                    <div key={index} style={{maxWidth: '33%', backgroundColor: pos.pos==='contrario' ? '#eeaaaa' : pos.pos === 'favoravel' ? '#aaaaee' : '#dddddd'}}>
-                      {filterDeputados(pos, deputados)}
-                    </div>
-                )}
-              </div>
-            </div>
-          )
-        case 'estado':
-          sorted = applySort(state.deputadosPorEstado)
-          return (
-            <div>
-              <RepresentationBox configList={sorted}/>
-              {sorted.map((group, index) =>
-                <GroupDeputados key={index} index={index} group={group} onDeputadoMouseEnter={onDeputadoEnter} onDeputadoMouseExit={onDeputadoExit} onDeputadoClick={onDeputadoClick} style={style}/>
-              )}
-            </div>
-          )
-        case 'partido':
-          sorted = applySort(state.deputadosPorPartido);
-          return (
-              <div>
-                <RepresentationBox configList={sorted}/>
-                {sorted.map((group, index) => 
-                  <GroupDeputados key={index} index={index} group={group} onDeputadoMouseEnter={onDeputadoEnter} onDeputadoMouseExit={onDeputadoExit} onDeputadoClick={onDeputadoClick} style={style}/>
-                )}
-              </div>
-          )
-        default:
-          return (
-            <div style={style}>
-              {deputados
-                .filter( deputado => !state.noShowPartido.find((noS) => noS === deputado.siglaPartido))
-                .filter( deputado => !state.noShowEstado.find((noS) => noS === deputado.siglaUf))
-                .filter( deputado => state.searchDeputado === '' || deputado.nome.toLowerCase().includes(state.searchDeputado) )
-                .map((deputado, index) =>
-                  <DeputadoListItem key={index} deputado={deputado} onClick={() => onDeputadoClick(deputado)}/>)}
-            </div>
-          )
+        )
     }
   }
 
-  const onSaveDataToJson = () => {
-    setAllData(JSON.stringify(deputados), null, 2)
-  }
+  const getSaveData = () => ({
+    deputados: deputados.map(d => {
+      const e = getEntry(d)
+      return { ...d, despesas: e ? e.despesas : undefined, despesasDownloaded: !!(e && e.status === 'done'), progress: e ? e.progress : 0 }
+    })
+  })
 
   return(
     <div>
-      <Button onClick={onSaveDataToJson}>Salvar em json</Button>
       <h2>Entre em contato com os Deputados de seu Estado e cobre um posicionamento!</h2>
-      <div style={{display: 'grid', gridTemplateColumns: `auto ${(Object.keys(state.deputadoDetailed).length? "550":"0")}px`}}>
-        {/*
-        <div>
-          <div>
-            Em discussão
-            {['tema 1', 'tema 2', 'tema 3'].map((tema, index) =>
-              <div key={index}><Button onClick={()=>{}}>{tema}</Button></div>
-            )}
-          </div>
-          <div>
-            Votações anteriores
-            {['tema 1', 'tema 2', 'tema 3'].map((tema, index) =>
-              <div key={index}><Button onClick={()=>{}}>{tema}</Button></div>
-            )}
-          </div>
-        </div>
-        */}
-        <div>
-          <MesaDiretora mesaDiretora={mesaDiretora} onDeputadoEnter={onDeputadoEnter} onDeputadoClick={onDeputadoClick} onDeputadoExit={onDeputadoExit}/>
-          <Tabs value={state.groupBy} onChange={handleGroupBy}>
-            <Tab label='Estado'/>
-            <Tab label='Partido'/>
-            <Tab label='Todos'/>
-          </Tabs>
-          <Tabs value={orderBy} onChange={handleOrderBy}>
-            <Tab label='A-Z'/>
-            <Tab label='Quantidade de Deputados'/>
-          </Tabs>
-          {/*
-          <span>
-            Filtros:
-            <select style={{maxWidth: '33%'}} onChange={onFilterChange("Partido")}>
-              <option label='Todos'/>
-              <option label='Nenhum'/>
-              {partidos
-                .sort((left, right) => { if(left.sigla < right.sigla){ return -1 } else if(left.sigla > right.sigla){ return 1 }else{ return 0} })
-                .map((partido, index) =>
-                  <option key={index} label={partido.sigla} title={partido.nome} />
-              )}
-            </select>
-            <select style={{maxWidth: '33%'}} onChange={onFilterChange("Estado")}>
-              <option label='Todas'/>
-              <option label='Nenhuma'/>
-              {estados.map((estado, index) =>
-                <option
-                  key={index} label={estado.sigla} title={estado.nome}
-                />
-              )}
-            </select>
-            <input type='text' value={state.searchDeputado} onChange={onSearchChange} placeholder='Nome do deputado'/>
-          </span>
-          */}
-
-          <div>
-            <h3>Todos os deputados:</h3>
-            {deputados && showDeputadosByCriteria(state.groups[state.groupBy])}
-          </div>
-        </div>
-        <div>
-          <Deputado deputado={state.deputadoDetailed} detailed onClose={onDetailedClose}/>
-        </div>
-      </div>
       <div>
-        {allData}
+        <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/cota-parlamentar"}>
+          Detalhes sobre a cota parlamentar
+        </a>
+        <div>Valor mensal da <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/verba-de-gabinete"}>Verba de gabinete</a>: {formater.format(verbaDeGabinete.valorMaximo)}</div>
       </div>
+
+      <MesaDiretora mesaDiretora={mesaDiretora}
+        onDeputadoEnter={() => () => {}}
+        onDeputadoExit={() => {}}
+        onDeputadoClick={(deputado) => () => onSelect(deputado)}/>
+
+      {/* Andamento da fila de download */}
+      <div className="fila-status">
+        {fonteLista === 'carregando' && 'Carregando lista de deputados…'}
+        {fonteLista === 'arquivo' && <div>API indisponível: lista de deputados lida do arquivo salvo.</div>}
+        {fonteLista === 'estatico-sem-api' && <div>API da Câmara indisponível: lista de deputados lida dos dados publicados.</div>}
+        {dadosEstaticos && (
+          <div className="muted" style={{ marginBottom: 6 }}>
+            Totais pré-calculados em {dataCurta(dadosEstaticos.geradoEm)} (dados publicados junto com o site).
+            {' '}Ao abrir um deputado, os detalhes são lidos desses arquivos; lá é possível buscar a versão mais recente na API da Câmara.
+          </div>
+        )}
+        {deputados.length > 0 && (
+          <>
+            <div>
+              Deputados com todas as legislaturas carregadas: {prontos} de {deputados.length}
+              {' '}(legislatura atual: {prontosAtual} de {deputados.length})
+              {erros > 0 && ` (${erros} com erro — abra o deputado para tentar novamente)`}
+            </div>
+            <LinearProgress variant="determinate" value={100 * prontos / deputados.length}/>
+            <div style={{ margin: '8px 0' }}>
+              {carregandoTodos ? (
+                <Button variant="outlined" color="primary" onClick={pausarCarregamento}>Pausar carregamento</Button>
+              ) : prontos < deputados.length ? (
+                <Button variant="contained" color="primary" onClick={carregarTodos}>Carregar todos</Button>
+              ) : null}
+            </div>
+            {loadingDeputado && loadingEntry && (
+              <div>
+                {loaderStatus.currentKind === 'bulk' && filaAtual && filaAtual.paused ? 'Pausando após a página atual: ' : 'Baixando agora: '}
+                {loadingDeputado.nome} ({Math.floor(100 * (loadingEntry.progress || 0))}%)
+                {' — '}{loaderStatus.currentKind === 'priority' ? 'deputado aberto na tela (prioridade)' : `fila ${nomeDaFila(loaderStatus.currentQueue)}`}
+              </div>
+            )}
+            <div>
+              {prontos === deputados.length
+                ? 'Todas as despesas foram carregadas.'
+                : !filaGeral.started
+                  ? 'As despesas não são baixadas automaticamente. Use "Carregar todos" para baixar todos os deputados, ou o botão de cada estado/partido para baixar só aquele grupo.'
+                  : carregandoTodos
+                    ? 'Baixando um deputado por vez, em ordem alfabética.'
+                    : 'Carregamento geral pausado. "Carregar todos" retoma de onde parou.'}
+              {!dadosEstaticos && (
+                <>
+                  {' '}Para cada deputado são baixadas todas as legislaturas desde 2008 (começando pela atual), para o resumo do cartão.
+                  {' '}Os downloads acontecem um de cada vez; se houver mais de uma fila ativa, a iniciada primeiro é atendida primeiro.
+                  {' '}Ao abrir um deputado, as despesas dele são baixadas na hora, passando na frente de qualquer fila.
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <Tabs value={groupBy} onChange={(e, v) => setGroupBy(v)} centered>
+        <Tab label='Estado'/>
+        <Tab label='Partido'/>
+        <Tab label='Todos'/>
+      </Tabs>
+      {groupBy !== 2 && (
+        <Tabs value={orderGroupsBy} onChange={(e, v) => setOrderGroupsBy(v)} centered>
+          <Tab label='Grupos A-Z'/>
+          <Tab label='Quantidade de Deputados'/>
+          <Tab label='Gasto do grupo'/>
+        </Tabs>
+      )}
+
+      <div className="ordenacao">
+        <label htmlFor="criterio">Ordenar deputados por:</label>
+        <select id="criterio" value={criterio} onChange={e => setCriterio(e.target.value)}>
+          <option value="nome">Nome</option>
+          <option value="total">Gasto total</option>
+          <optgroup label="Gasto específico (categoria)">
+            {categorias.map(c => <option key={c} value={c}>{c}</option>)}
+          </optgroup>
+        </select>
+        <ButtonGroup size="small">
+          <Button variant={direcao === 'desc' ? 'contained' : 'outlined'} color="primary" onClick={() => setDirecao('desc')}>
+            {criterio === 'nome' ? 'Z → A' : 'Maior → menor'}
+          </Button>
+          <Button variant={direcao === 'asc' ? 'contained' : 'outlined'} color="primary" onClick={() => setDirecao('asc')}>
+            {criterio === 'nome' ? 'A → Z' : 'Menor → maior'}
+          </Button>
+        </ButtonGroup>
+      </div>
+      {criterio !== 'nome' && prontosAtual < deputados.length && (
+        <div className="fila-status">A ordenação usa os gastos da legislatura atual. Deputados cuja legislatura atual ainda não foi baixada aparecem no fim de cada lista.</div>
+      )}
+
+      <div>
+        <h3>Todos os deputados:</h3>
+        {deputados.length > 0 && conteudo()}
+        <SaveDataButton getData={getSaveData}/>
+      </div>
+
+      <Modal open={!!deputadoDetalhado} onClose={onDetailedClose}>
+        <Paper style={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: '90%',
+                  maxWidth: 1100,
+                  maxHeight: '90vh',
+                  overflowY: 'auto',
+                  padding: 16,
+                  boxSizing: 'border-box'
+                }}>
+          <div style={{ textAlign: 'right' }}><Button onClick={onDetailedClose}>Fechar</Button></div>
+          {deputadoDetalhado && <DeputadoDetalhe deputado={deputadoDetalhado} getEntry={getEntry} getProjetos={getProjetos} exportacao={exportacao} prioritize={prioritize} atualizarDaApi={atualizarDaApi}/>}
+        </Paper>
+      </Modal>
     </div>
   )
 }
-/*
-[{pos: 'contrario', title: 'CONTRÁRIOS' },
-  {pos:'none', title: 'SEM DEFINIÇÃO'},
-  {pos:'favoravel', title: 'FAVORÁVEIS'},]
-  .map((pos, index) => {
-    switch(state.groups[groupBy]){
-      case 'estado':
-        return()
-      case 'partido':
-        return()
-      case 'partido/estado':
-        return()
-      case 'estado/partido':
-        return()
-      default:
-        return()
-  })
-*/
-/*
-
-<svg width='80%' height='500' style={{border: '1px solid #000000'}}>
-  {deputados.length > 0 && deputados.map((deputado, index) =>
-    <g transform={`translate(${50* (index % 30)}, ${50* Math.floor(index / 30)})`}>
-      <defs>
-        <clipPath id={deputado.id}>
-           <circle cx='25' cy='25' r='25' stroke="black" strokeWidth="3"/>
-        </clipPath>
-      </defs>
-      <image width="50" height="50" href={deputado.urlFoto} clipPath={`url(#${deputado.id})`} />
-    </g>
-  )}
-</svg>
-*/
 
 export default Home
