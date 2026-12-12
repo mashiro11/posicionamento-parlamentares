@@ -51,7 +51,15 @@ jobs:
           node-version: 16
           cache: npm
 
-      - run: npm ci
+      # O package-lock.json do repositório não está em sincronia com o npm do Node 16
+      # (npm ci recusa). Tenta o npm ci e, se falhar, resolve as dependências com npm install
+      # (a mesma estratégia do Dockerfile). Para voltar a usar só o npm ci, regenere o lock
+      # com Node 16 (npm install) e faça commit do package-lock.json.
+      - name: Instalar dependências
+        run: |
+          npm ci --no-audit --no-fund \
+            || npm install --no-audit --no-fund \
+            || npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Configurar o GitHub Pages
         id: pages
