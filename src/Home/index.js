@@ -7,13 +7,14 @@ import GroupDeputados from '../Components/GroupDeputados/GroupDeputados.js'
 import SaveDataButton from '../Components/SaveDataButton';
 import '../Components/Charts/charts.css'
 import { LegendaFixa } from '../Components/Charts'
+import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Components/Ordenacao'
+import ResumoGeral, { somarGastos } from '../Components/ResumoGeral'
 
 import Tabs from '@material-ui/core/Tabs'
 import Tab from '@material-ui/core/Tab'
 import Modal from '@material-ui/core/Modal'
 import Paper from '@material-ui/core/Paper'
 import Button from '@material-ui/core/Button'
-import ButtonGroup from '@material-ui/core/ButtonGroup'
 import LinearProgress from '@material-ui/core/LinearProgress'
 
 import { estados, tiposDespesas, verbaDeGabinete } from '../auxData.js'
@@ -54,6 +55,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
   const [orderGroupsBy, setOrderGroupsBy] = React.useState(0) // 0: A-Z, 1: Quantidade, 2: Gasto do grupo
   const [criterio, setCriterio] = React.useState('nome')   // 'nome' | 'total' | categoria
   const [direcao, setDirecao] = React.useState('desc')     // 'asc' | 'desc'
+  const [busca, setBusca] = React.useState('')             // pesquisa por nome (todas as visões)
   const [selecionado, setSelecionado] = React.useState(null)
 
   const onSelect = React.useCallback((deputado) => {
@@ -99,6 +101,34 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
   }, [deputados, getEntry])
 
   const ordenar = (lista) => ordenarDeputados(lista, entryAtual, criterio, direcao)
+  // Cada grupo ordena com o próprio critério (ou o geral, enquanto não for alterado no grupo)
+  const ordenarLista = React.useCallback((lista, c, d) => ordenarDeputados(lista, entryAtual, c, d), [entryAtual])
+  const encontrados = React.useMemo(() => filtrarPorNome(deputados, busca), [deputados, busca])
+  const pesquisando = busca.trim() !== ''
+
+  // Agrupamentos (também usados no resumo geral do topo)
+  const gruposPorEstado = React.useMemo(() => agrupar(deputados, 'siglaUf', nomeDoEstado), [deputados])
+  const gruposPorPartido = React.useMemo(() => agrupar(deputados, 'siglaPartido'), [deputados])
+  const totalGeral = React.useMemo(() => somarGastos(deputados, entryAtual).total, [deputados, entryAtual])
+
+  // Clique num grupo do resumo geral: muda o agrupamento e rola até o grupo na lista
+  const [alvo, setAlvo] = React.useState(null)
+  const irParaGrupo = React.useCallback((tipo, title) => {
+    setGroupBy(tipo === 'estado' ? 0 : 1)
+    const grupo = (tipo === 'estado' ? gruposPorEstado : gruposPorPartido).find(g => g.title === title)
+    // a pesquisa geral não pode esconder o grupo de destino
+    if (grupo && busca.trim() && filtrarPorNome(grupo.list, busca).length === 0) setBusca('')
+    setAlvo({ id: `grupo-${tipo}-${title}`, n: Date.now() })
+  }, [gruposPorEstado, gruposPorPartido, busca])
+  React.useEffect(() => {
+    if (!alvo) return
+    const el = document.getElementById(alvo.id)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.classList.remove('grupo-destacado')
+    void el.offsetWidth // reinicia a animação de destaque
+    el.classList.add('grupo-destacado')
+  }, [alvo])
 
   const totalDoGrupo = (group) => group.list.reduce((acc, d) => {
     const e = getEntry(d)
@@ -116,21 +146,24 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
   const style = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-around' }
 
   const mostrarGrupos = (grupos, mostrarCota, tipo) => {
-    const ordenados = ordenarGrupos(grupos).map(g => ({ ...g, list: ordenar(g.list) }))
-    // Escala comum das barras dos grupos: o maior gasto entre os grupos
-    const maxTotal = Math.max(0, ...ordenados.map(totalDoGrupo))
+    const ordenados = ordenarGrupos(grupos)
+    // Com pesquisa geral, só os grupos que têm algum deputado encontrado
+    const visiveis = pesquisando ? ordenados.filter(g => filtrarPorNome(g.list, busca).length > 0) : ordenados
     return (
       <div>
         <RepresentationBox configList={ordenados}/>
         <div className="fila-status" style={{ maxWidth: 980 }}>
-          Barra de cada grupo: soma dos gastos dos deputados na legislatura atual, por categoria
-          (o comprimento é proporcional ao grupo com maior gasto).
+          Barra de cada grupo: como a soma dos gastos dos deputados na legislatura atual se divide entre
+          as categorias. O valor total do grupo aparece ao lado da barra.
         </div>
         <LegendaFixa/>
-        {ordenados.map((group, index) =>
-          <GroupDeputados key={group.title} index={index} group={group} getEntry={entryAtual} getResumo={getResumo}
-            criterio={criterio} onSelect={onSelect} style={style} mostrarCota={mostrarCota}
-            maxTotal={maxTotal}
+        {pesquisando && visiveis.length === 0 && <div className="grupo-nenhum">Nenhum deputado encontrado.</div>}
+        {visiveis.map((group, index) =>
+          <GroupDeputados key={group.title} index={index} group={group} idGrupo={`${tipo}-${group.title}`}
+            getEntry={entryAtual} getResumo={getResumo}
+            onSelect={onSelect} style={style} mostrarCota={mostrarCota}
+            ordenarLista={ordenarLista} criterioGeral={criterio} direcaoGeral={direcao}
+            categorias={categorias} buscaGeral={busca} totalGeral={totalGeral} tipo={tipo}
             emFilaAtiva={emFilaAtiva}
             fila={loaderStatus.queues[`${tipo}:${group.title}`]}
             baixandoAgora={loaderStatus.currentQueue === `${tipo}:${group.title}`}
@@ -143,12 +176,13 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
 
   const conteudo = () => {
     switch(groupBy){
-      case 0: return mostrarGrupos(agrupar(deputados, 'siglaUf', nomeDoEstado), true, 'estado')
-      case 1: return mostrarGrupos(agrupar(deputados, 'siglaPartido'), false, 'partido')
+      case 0: return mostrarGrupos(gruposPorEstado, true, 'estado')
+      case 1: return mostrarGrupos(gruposPorPartido, false, 'partido')
       default:
         return (
           <div style={style}>
-            {ordenar(deputados).map(deputado =>
+            {pesquisando && encontrados.length === 0 && <div className="grupo-nenhum">Nenhum deputado encontrado.</div>}
+            {ordenar(encontrados).map(deputado =>
               <DeputadoListItem key={deputado.id} deputado={deputado} entry={getEntry(deputado)} resumo={getResumo(deputado)}
                 criterio={criterio} onSelect={onSelect}
                 filaPausada={(() => { const e = getEntry(deputado); return !(e && emFilaAtiva.has(e.key)) })()}/>
@@ -233,6 +267,11 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
         )}
       </div>
 
+      {deputados.length > 0 && (
+        <ResumoGeral deputados={deputados} getEntry={entryAtual}
+          gruposPorEstado={gruposPorEstado} gruposPorPartido={gruposPorPartido} onIrParaGrupo={irParaGrupo} />
+      )}
+
       <Tabs value={groupBy} onChange={(e, v) => setGroupBy(v)} centered>
         <Tab label='Estado'/>
         <Tab label='Partido'/>
@@ -246,24 +285,13 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
         </Tabs>
       )}
 
-      <div className="ordenacao">
-        <label htmlFor="criterio">Ordenar deputados por:</label>
-        <select id="criterio" value={criterio} onChange={e => setCriterio(e.target.value)}>
-          <option value="nome">Nome</option>
-          <option value="total">Gasto total</option>
-          <optgroup label="Gasto específico (categoria)">
-            {categorias.map(c => <option key={c} value={c}>{c}</option>)}
-          </optgroup>
-        </select>
-        <ButtonGroup size="small">
-          <Button variant={direcao === 'desc' ? 'contained' : 'outlined'} color="primary" onClick={() => setDirecao('desc')}>
-            {criterio === 'nome' ? 'Z → A' : 'Maior → menor'}
-          </Button>
-          <Button variant={direcao === 'asc' ? 'contained' : 'outlined'} color="primary" onClick={() => setDirecao('asc')}>
-            {criterio === 'nome' ? 'A → Z' : 'Menor → maior'}
-          </Button>
-        </ButtonGroup>
-      </div>
+      <BuscaPorNome id="busca-geral" valor={busca} onChange={setBusca}
+        encontrados={pesquisando ? encontrados.length : undefined} total={deputados.length} />
+      <ControlesOrdenacao id="criterio" criterio={criterio} direcao={direcao} categorias={categorias}
+        onCriterio={setCriterio} onDirecao={setDirecao} />
+      {groupBy !== 2 && (
+        <div className="fila-status">Cada estado ou partido também tem a própria pesquisa e ordenação, logo abaixo da barra do grupo.</div>
+      )}
       {criterio !== 'nome' && prontosAtual < deputados.length && (
         <div className="fila-status">A ordenação usa os gastos da legislatura atual. Deputados cuja legislatura atual ainda não foi baixada aparecem no fim de cada lista.</div>
       )}

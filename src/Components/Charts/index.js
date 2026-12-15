@@ -1,5 +1,6 @@
 import React from 'react'
 import './charts.css'
+import { legislaturaAtual } from '../../legislaturas.js'
 
 /*
  * Paleta categórica (8 cores, ordem fixa validada para daltonismo).
@@ -244,18 +245,24 @@ const MiniLegislaturas = ({ legs, formatValue = (v) => v }) => {
 /**
  * Faixa lateral do cartão: uma linha por legislatura em que o deputado participou
  * (da mais recente para a mais antiga), com a barra de gastos empilhada por categoria
- * nas mesmas cores do gráfico detalhado. As barras são proporcionais à maior legislatura.
+ * nas mesmas cores do gráfico detalhado. Cada barra ocupa toda a largura e mostra como o
+ * gasto daquela legislatura se divide entre as categorias; o valor total vem logo abaixo.
+ * Legislaturas sem gasto (ainda não iniciadas, sem dados ou não carregadas) aparecem só
+ * como texto, sem barra vazia.
  * legs: [{ id, inicio, fim, status, total, byCategory, progress, semDados? }]
  */
 const FaixaLegislaturas = ({ legs, atual, formatValue = (v) => v, compactValue = formatValue }) => {
-  const max = Math.max(0, ...legs.map((l) => (l.status === 'done' ? Math.max(0, l.total) : 0)))
+  const vigente = legislaturaAtual()
   return (
     <div className="faixa-legs" aria-label="Gastos por legislatura em que participou">
       {legs.map((l) => {
         const pronta = l.status === 'done'
         const segs = pronta ? segmentosDeTotais(l.byCategory).filter((s) => s.value > 0) : []
         const soma = segs.reduce((a, s) => a + s.value, 0)
+        // Legislatura eleita que ainda não começou (posse em 1º de fevereiro do ano de início)
+        const futura = l.id > vigente
         const situacao = l.semDados ? 'sem dados da cota (antes de 2008)'
+          : futura ? `começa em fevereiro de ${l.inicio}`
           : pronta ? formatValue(l.total)
             : l.status === 'loading' ? `carregando… ${Math.floor(100 * (l.progress || 0))}%`
               : l.status === 'error' ? 'erro ao carregar' : 'não carregada'
@@ -268,19 +275,22 @@ const FaixaLegislaturas = ({ legs, atual, formatValue = (v) => v, compactValue =
               <span className="faixa-leg-anos">{l.inicio}–{String(l.fim).slice(2)}</span>
             </div>
             {l.semDados ? (
-              <div className="faixa-leg-nota">sem dados</div>
-            ) : pronta ? (
+              <div className="faixa-leg-nota">sem dados (antes de 2008)</div>
+            ) : futura ? (
+              <div className="faixa-leg-nota">começa em fev/{l.inicio}</div>
+            ) : pronta && soma > 0 ? (
               <>
-                <div className="faixa-leg-barra" style={{ width: `${max > 0 ? Math.max(2, 100 * soma / max) : 0}%` }}>
+                <div className="faixa-leg-barra">
                   {segs.map((s) => <span key={s.key} style={{ flexGrow: s.value, background: s.color }} />)}
                 </div>
                 <div className="faixa-leg-valor">{compactValue(l.total)}</div>
               </>
+            ) : pronta ? (
+              <div className="faixa-leg-nota">sem gastos registrados{l.total ? ` (${compactValue(l.total)})` : ''}</div>
             ) : (
-              <>
-                <div className={`faixa-leg-vazia${l.status === 'loading' ? ' carregando' : ''}`} />
-                <div className="faixa-leg-nota">{l.status === 'loading' ? `${Math.floor(100 * (l.progress || 0))}%` : l.status === 'error' ? 'erro' : '—'}</div>
-              </>
+              <div className="faixa-leg-nota">
+                {l.status === 'loading' ? `carregando… ${Math.floor(100 * (l.progress || 0))}%` : l.status === 'error' ? 'erro ao carregar' : 'não carregada'}
+              </div>
             )}
           </div>
         )
@@ -310,21 +320,20 @@ const useLargura = () => {
 
 /**
  * Barra do grupo (estado/partido): soma, por categoria, os gastos dos deputados do grupo,
- * nas mesmas cores dos cartões e do detalhamento. O comprimento é proporcional ao
- * maior grupo (maxTotal), para permitir comparar os grupos.
+ * nas mesmas cores dos cartões e do detalhamento. A barra ocupa toda a largura e mostra
+ * como o gasto do grupo se divide entre as categorias (o total aparece ao lado, em texto).
  */
-const BarraGrupo = ({ byCategory, total, maxTotal, formatValue = (v) => v, compactValue = formatValue }) => {
+const BarraGrupo = ({ byCategory, formatValue = (v) => v, compactValue = formatValue }) => {
   const [ref, largura] = useLargura()
   const segs = segmentosDeTotais(byCategory).filter((s) => s.value > 0)
   const soma = segs.reduce((a, s) => a + s.value, 0)
-  const pct = maxTotal > 0 ? Math.max(0, total) / maxTotal : 0
-  const larguraBarra = largura * pct
+  const larguraUtil = Math.max(0, largura - 2 * Math.max(0, segs.length - 1))
   return (
-    <div className="barra-grupo" ref={ref} aria-label="Gastos do grupo por categoria">
+    <div className={`barra-grupo${soma > 0 ? '' : ' sem-dados'}`} ref={ref} aria-label="Gastos do grupo por categoria">
       {soma > 0 ? (
-        <div className="barra-grupo-fill" style={{ width: `${100 * pct}%` }}>
+        <div className="barra-grupo-fill">
           {segs.map((s) => {
-            const px = soma > 0 ? larguraBarra * s.value / soma : 0
+            const px = larguraUtil * s.value / soma
             const rotulo = compactValue(s.value)
             const cabe = px >= rotulo.length * 6 + 8
             return (
@@ -342,6 +351,99 @@ const BarraGrupo = ({ byCategory, total, maxTotal, formatValue = (v) => v, compa
   )
 }
 
+/**
+ * Participação de um grupo no gasto total: barra de largura inteira dividida em duas partes,
+ * o grupo (escuro) e o restante da Câmara (claro), com o percentual escrito.
+ */
+const COR_PARTICIPACAO = '#3d4a5c'
+const COR_RESTANTE = '#d9d8d2'
+const percentual = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+const ParticipacaoNoTotal = ({ valor, total, rotuloResto = 'demais grupos', formatValue = (v) => v }) => {
+  const [ref, largura] = useLargura()
+  if (!(total > 0)) return <div className="participacao sem-dados">sem gastos carregados</div>
+  const frac = Math.min(1, Math.max(0, valor) / total)
+  const pct = percentual.format(frac)
+  const pxGrupo = largura * frac
+  const cabeGrupo = pxGrupo >= pct.length * 7 + 8
+  const cabeResto = largura - pxGrupo >= rotuloResto.length * 6 + 50
+  return (
+    <div className="participacao" ref={ref} role="img"
+      aria-label={`${pct} do gasto total (${formatValue(valor)} de ${formatValue(total)})`}
+      title={`${formatValue(valor)} de ${formatValue(total)} (${pct})`}>
+      {frac > 0 && (
+        <span style={{ flexGrow: frac, background: COR_PARTICIPACAO, color: '#fff' }}>{cabeGrupo && pct}</span>
+      )}
+      {frac < 1 && (
+        <span style={{ flexGrow: 1 - frac, background: COR_RESTANTE, color: '#3d3d3a' }}>
+          {cabeResto && `${rotuloResto} ${percentual.format(1 - frac)}`}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Composição do gasto total por grupo: barra de largura inteira com um segmento por grupo
+ * (do maior para o menor). Cada segmento é clicável e leva ao grupo na lista.
+ * grupos: [{ chave, sigla, rotulo, total, cor }]
+ */
+const ComposicaoGrupos = ({ grupos, total, onSelect, formatValue = (v) => v }) => {
+  const [ref, largura] = useLargura()
+  const comGasto = grupos.filter((g) => g.total > 0)
+  const util = Math.max(0, largura - 2 * Math.max(0, comGasto.length - 1))
+  return (
+    <div className="composicao-grupos" ref={ref} aria-label="Participação de cada grupo no gasto total">
+      {comGasto.map((g) => {
+        const frac = total > 0 ? g.total / total : 0
+        const rotulo = `${g.sigla} ${percentual.format(frac)}`
+        const px = util * frac
+        return (
+          <button type="button" key={g.chave} onClick={() => onSelect(g)}
+            style={{ flexGrow: g.total, background: g.cor, color: corDoTexto(g.cor) }}
+            title={`${g.rotulo}: ${formatValue(g.total)} (${percentual.format(frac)} do total) — clique para ver o grupo`}>
+            {px >= rotulo.length * 6.5 + 6 ? rotulo : px >= g.sigla.length * 7 + 4 ? g.sigla : ''}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Ranking dos grupos (estados ou partidos): uma linha por grupo, com a barra empilhada por
+ * categoria proporcional ao grupo de maior gasto, o valor e a participação no total.
+ * Cada linha é um botão (onSelect) que leva ao grupo na lista.
+ * grupos: [{ chave, rotulo, total, byCategory }]
+ */
+const RankingGrupos = ({ grupos, total, onSelect, formatValue = (v) => v, compactValue = formatValue }) => {
+  const max = Math.max(0, ...grupos.map((g) => g.total))
+  return (
+    <ol className="ranking-grupos">
+      {grupos.map((g) => {
+        const segs = segmentosDeTotais(g.byCategory).filter((s) => s.value > 0)
+        const frac = total > 0 ? g.total / total : 0
+        return (
+          <li key={g.chave}>
+            <button type="button" className="ranking-linha" onClick={() => onSelect(g)}
+              title={[`${g.rotulo}: ${formatValue(g.total)} (${percentual.format(frac)} do total)`,
+                ...segs.map((s) => `  ${s.label}: ${formatValue(s.value)}`), 'Clique para ver o grupo na lista'].join('\n')}>
+              <span className="ranking-nome">{g.rotulo}</span>
+              <span className="ranking-barra-area">
+                <span className="ranking-barra" style={{ width: `${max > 0 ? Math.max(0.5, 100 * g.total / max) : 0}%` }}>
+                  {segs.map((s) => <span key={s.key} style={{ flexGrow: s.value, background: s.color }} />)}
+                </span>
+              </span>
+              <span className="ranking-valor">{compactValue(g.total)}</span>
+              <span className="ranking-pct">{percentual.format(frac)}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 const LegendaFixa = () => (
   <div className="legenda" style={{ justifyContent: 'center' }} aria-label="Legenda das categorias">
     {CATEGORIAS_COM_COR.map((cat) => (
@@ -351,4 +453,4 @@ const LegendaFixa = () => (
   </div>
 )
 
-export { BarraGrupo, LegendaFixa, HorizontalBarChart, ColumnChart, LegendaCategorias, MiniLegislaturas, FaixaLegislaturas, coresPorCategoria, segmentosPorCategoria, segmentosDeTotais, corDaCategoria, PALETA, COR_OUTRAS }
+export { BarraGrupo, ParticipacaoNoTotal, RankingGrupos, ComposicaoGrupos, LegendaFixa, HorizontalBarChart, ColumnChart, LegendaCategorias, MiniLegislaturas, FaixaLegislaturas, coresPorCategoria, segmentosPorCategoria, segmentosDeTotais, corDaCategoria, PALETA, COR_OUTRAS }

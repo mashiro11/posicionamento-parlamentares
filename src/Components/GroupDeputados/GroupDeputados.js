@@ -2,14 +2,30 @@ import React from 'react'
 import Button from '@material-ui/core/Button'
 import LinearProgress from '@material-ui/core/LinearProgress'
 import DeputadoListItem from '../DeputadoListItem'
-import { BarraGrupo } from '../Charts'
+import { BarraGrupo, ParticipacaoNoTotal } from '../Charts'
+import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Ordenacao'
 import { formater } from '../../utils'
 import { cotaMensal } from '../../auxData'
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
 
-const GroupDeputados = ({ group, getEntry, getResumo, criterio, onSelect, style, index, mostrarCota, maxTotal,
+const GroupDeputados = ({ group, idGrupo, getEntry, getResumo, onSelect, style, index, mostrarCota,
+                          ordenarLista, criterioGeral, direcaoGeral, categorias, buscaGeral, totalGeral, tipo,
                           emFilaAtiva, fila, baixandoAgora, onCarregar, onPausar }) => {
+  // Pesquisa e ordenação próprias do grupo. Enquanto o usuário não muda a ordenação do grupo,
+  // ela acompanha a ordenação geral.
+  const [busca, setBusca] = React.useState('')
+  const [criterioLocal, setCriterioLocal] = React.useState(null)
+  const [direcaoLocal, setDirecaoLocal] = React.useState(null)
+  const criterio = criterioLocal || criterioGeral
+  const direcao = direcaoLocal || direcaoGeral
+  const personalizada = (criterioLocal && criterioLocal !== criterioGeral) || (direcaoLocal && direcaoLocal !== direcaoGeral)
+  const visiveis = React.useMemo(
+    () => ordenarLista(filtrarPorNome(filtrarPorNome(group.list, buscaGeral), busca), criterio, direcao),
+    [group.list, buscaGeral, busca, criterio, direcao, ordenarLista]
+  )
+  const filtrando = !!((buscaGeral && buscaGeral.trim()) || busca.trim())
+
   // Legislatura atual (gasto do grupo) x todas as legislaturas (carregamento completo)
   const prontosAtual = group.list.filter((d) => { const e = getEntry(d); return e && e.status === 'done' })
   const totalGrupo = prontosAtual.reduce((acc, d) => acc + getEntry(d).total, 0)
@@ -27,7 +43,7 @@ const GroupDeputados = ({ group, getEntry, getResumo, criterio, onSelect, style,
   const pausada = !!(fila && fila.started && fila.paused && faltam > 0)
 
   return (
-    <div style={{ backgroundColor: index % 2 === 0 ? '#eeeeee' : '#dddddd', padding: '8px 0' }}>
+    <div id={`grupo-${idGrupo}`} style={{ backgroundColor: index % 2 === 0 ? '#eeeeee' : '#dddddd', padding: '8px 0', scrollMarginTop: 8 }}>
       <div className="grupo-cab">
         <div className="grupo-titulo">
           {group.name ? `${group.name} - (${group.title})` : group.title} — {group.list.length} Deputados
@@ -42,8 +58,17 @@ const GroupDeputados = ({ group, getEntry, getResumo, criterio, onSelect, style,
               Gasto total do grupo na legislatura atual: <strong>{formater.format(totalGrupo)}</strong>{parcial && ' *'}
             </div>
           </div>
-          <BarraGrupo byCategory={somaCategorias} total={totalGrupo} maxTotal={maxTotal}
-            formatValue={formater.format} compactValue={compact.format} />
+          <BarraGrupo byCategory={somaCategorias} formatValue={formater.format} compactValue={compact.format} />
+        </div>
+        {/* Quanto o grupo representa no gasto total da Câmara (legislatura atual) */}
+        <div className="grupo-resumo participacao-linha">
+          <div className="grupo-linhas">
+            <div className="grupo-linha">
+              Participação no gasto total da Câmara: <strong>{totalGeral > 0 ? `${(100 * totalGrupo / totalGeral).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—'}</strong>{parcial && ' *'}
+            </div>
+          </div>
+          <ParticipacaoNoTotal valor={totalGrupo} total={totalGeral} formatValue={formater.format}
+            rotuloResto={tipo === 'partido' ? 'demais partidos' : 'demais estados'} />
         </div>
         {parcial && (
           <div className="grupo-aviso" role="note">
@@ -76,8 +101,22 @@ const GroupDeputados = ({ group, getEntry, getResumo, criterio, onSelect, style,
         </div>
       )}
 
+      {/* Pesquisa e ordenação só deste grupo */}
+      <div className="grupo-controles">
+        <BuscaPorNome compacto id={`busca-${idGrupo}`} rotulo="Pesquisar no grupo:" valor={busca} onChange={setBusca}
+          encontrados={filtrando ? visiveis.length : undefined} total={group.list.length} />
+        <ControlesOrdenacao compacto id={`ordem-${idGrupo}`} rotulo="Ordenar o grupo por:"
+          criterio={criterio} direcao={direcao} categorias={categorias}
+          onCriterio={setCriterioLocal} onDirecao={setDirecaoLocal}
+          extra={personalizada && (
+            <button type="button" className="ordenacao-restaurar"
+              onClick={() => { setCriterioLocal(null); setDirecaoLocal(null) }}>usar a ordenação geral</button>
+          )} />
+      </div>
+
       <div style={style}>
-        {group.list.map((deputado) => {
+        {visiveis.length === 0 && <div className="grupo-nenhum">Nenhum deputado deste grupo corresponde à pesquisa.</div>}
+        {visiveis.map((deputado) => {
           const entry = getEntry(deputado)
           return (
             <DeputadoListItem

@@ -1,0 +1,99 @@
+import React from 'react'
+import Button from '@material-ui/core/Button'
+import ButtonGroup from '@material-ui/core/ButtonGroup'
+import { BarraGrupo, ComposicaoGrupos, RankingGrupos } from '../Charts'
+import { formater } from '../../utils'
+
+const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
+
+// Soma os gastos da legislatura atual (entradas já carregadas) de uma lista de deputados
+export const somarGastos = (lista, getEntry) => {
+  const byCategory = {}
+  let total = 0
+  let carregados = 0
+  lista.forEach((d) => {
+    const e = getEntry(d)
+    if (!e || e.status !== 'done') return
+    carregados += 1
+    total += e.total
+    Object.entries(e.byCategory || {}).forEach(([c, v]) => { byCategory[c] = (byCategory[c] || 0) + v })
+  })
+  return { total, byCategory, carregados }
+}
+
+/**
+ * Topo da lista: gasto total da Câmara na legislatura atual, dividido por tipo de despesa.
+ * "Detalhes" abre a participação de cada estado ou partido no total; clicar em um grupo
+ * leva até ele na lista (onIrParaGrupo).
+ */
+const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, onIrParaGrupo }) => {
+  const [aberto, setAberto] = React.useState(false)
+  const [tipo, setTipo] = React.useState('estado')
+
+  const geral = React.useMemo(() => somarGastos(deputados, getEntry), [deputados, getEntry])
+  const grupos = React.useMemo(() => {
+    if (!aberto) return []
+    const lista = tipo === 'estado' ? gruposPorEstado : gruposPorPartido
+    return lista
+      .map((g) => {
+        const soma = somarGastos(g.list, getEntry)
+        return {
+          chave: g.title,
+          sigla: g.title,
+          rotulo: g.name ? `${g.title} — ${g.name}` : g.title,
+          cor: g.color,
+          total: soma.total,
+          byCategory: soma.byCategory,
+          parcial: soma.carregados < g.list.length,
+        }
+      })
+      .sort((a, b) => b.total - a.total || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+  }, [aberto, tipo, gruposPorEstado, gruposPorPartido, getEntry])
+
+  const parcial = geral.carregados < deputados.length
+  const ir = (g) => onIrParaGrupo(tipo, g.chave)
+
+  return (
+    <section className="resumo-geral" aria-label="Gasto total da Câmara">
+      <h3>Gasto total da Câmara na legislatura atual: {formater.format(geral.total)}{parcial && ' *'}</h3>
+      <div className="grupo-resumo">
+        <BarraGrupo byCategory={geral.byCategory} formatValue={formater.format} compactValue={compact.format} />
+      </div>
+      {parcial && (
+        <div className="grupo-aviso" role="note" style={{ display: 'flex', justifyContent: 'center' }}>
+          ⚠ * Valores parciais: {geral.carregados} de {deputados.length} deputados com as despesas da legislatura atual carregadas.
+        </div>
+      )}
+      <div className="resumo-geral-acoes">
+        <Button size="small" variant={aberto ? 'outlined' : 'contained'} color="primary"
+          aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
+          {aberto ? 'Ocultar detalhes' : 'Detalhes'}
+        </Button>
+      </div>
+
+      {aberto && (
+        <div className="resumo-detalhes">
+          <div className="resumo-detalhes-cab">
+            <span>Gasto total por</span>
+            <ButtonGroup size="small">
+              <Button variant={tipo === 'estado' ? 'contained' : 'outlined'} color="primary" onClick={() => setTipo('estado')}>Estado</Button>
+              <Button variant={tipo === 'partido' ? 'contained' : 'outlined'} color="primary" onClick={() => setTipo('partido')}>Partido</Button>
+            </ButtonGroup>
+            <span>— clique em um {tipo === 'estado' ? 'estado' : 'partido'} para ir até ele na lista.</span>
+          </div>
+          {geral.total > 0 ? (
+            <>
+              <ComposicaoGrupos grupos={grupos} total={geral.total} onSelect={ir} formatValue={formater.format} />
+              <RankingGrupos grupos={grupos} total={geral.total} onSelect={ir}
+                formatValue={formater.format} compactValue={compact.format} />
+            </>
+          ) : (
+            <div className="grupo-nenhum">Ainda não há gastos carregados.</div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default ResumoGeral

@@ -177,6 +177,18 @@
 /* Ordenação */
 .ordenacao { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 8px 0; }
 .ordenacao select { font: inherit; padding: 4px 6px; max-width: 360px; }
+.ordenacao.compacto, .busca.compacto { font-size: 13px; margin: 4px 0; gap: 6px; }
+.ordenacao.compacto select { padding: 2px 4px; max-width: 260px; }
+.ordenacao-restaurar { background: none; border: none; color: #1565c0; text-decoration: underline; cursor: pointer; font: inherit; font-size: 12px; padding: 0; }
+
+/* Pesquisa por nome */
+.busca { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 4px; }
+.busca input { font: inherit; padding: 5px 8px; width: 260px; max-width: 70vw; border: 1px solid #b9b8b2; border-radius: 4px; }
+.busca.compacto input { padding: 3px 6px; width: 200px; }
+.busca-limpar { background: none; border: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink-2); padding: 0 2px; }
+.busca-contagem { font-size: 12px; color: var(--ink-2); }
+.grupo-controles { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 18px; margin: 2px 0 4px; }
+.grupo-nenhum { font-size: 13px; color: var(--ink-2); padding: 10px; }
 .fila-status { font-size: 13px; color: var(--ink-2); max-width: 600px; margin: 6px auto; }
 
 /* Créditos (valores negativos) */
@@ -216,11 +228,9 @@
 .faixa-leg-nome { font-weight: 600; color: var(--ink); }
 .faixa-leg.atual .faixa-leg-nome::after { content: ' atual'; font-weight: normal; color: var(--ink-2); }
 .faixa-leg-anos { color: var(--ink-3); }
-.faixa-leg-barra { display: flex; gap: 1px; height: 10px; border-radius: 0 3px 3px 0; overflow: hidden; }
+.faixa-leg-barra { display: flex; gap: 1px; height: 10px; width: 100%; border-radius: 3px; overflow: hidden; }
 .faixa-leg-barra span { flex-basis: 0; min-width: 0; }
 .faixa-leg-valor { font-size: 10px; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
-.faixa-leg-vazia { height: 10px; border: 1px dashed #c7c6c0; border-radius: 3px; box-sizing: border-box; }
-.faixa-leg-vazia.carregando { border-color: var(--bar); background: repeating-linear-gradient(135deg, transparent 0 3px, #e8f0fc 3px 6px); }
 .faixa-leg-nota { font-size: 10px; color: var(--ink-3); line-height: 1.2; }
 
 /* Cabeçalho do grupo (estado/partido): textos à esquerda, barra do grupo à direita com a mesma altura */
@@ -229,8 +239,8 @@
 .grupo-resumo { display: flex; align-items: stretch; gap: 12px; margin-top: 2px; }
 .grupo-linhas { flex: 0 0 auto; text-align: left; display: flex; flex-direction: column; justify-content: center; min-height: 40px; }
 .grupo-linha { font-size: 13px; line-height: 20px; white-space: nowrap; }
-.barra-grupo { flex: 1 1 auto; min-width: 120px; display: flex; align-items: stretch; background: rgba(255,255,255,.55); border-radius: 4px; }
-.barra-grupo-fill { display: flex; gap: 2px; border-radius: 0 4px 4px 0; overflow: hidden; min-width: 2px; }
+.barra-grupo { flex: 1 1 auto; min-width: 120px; display: flex; align-items: stretch; border-radius: 4px; }
+.barra-grupo-fill { display: flex; gap: 2px; width: 100%; border-radius: 4px; overflow: hidden; }
 .barra-grupo-fill span {
   flex-basis: 0; min-width: 0; display: flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums;
@@ -289,3 +299,43 @@
 .exportar { margin-top: 8px; max-width: 460px; }
 .exportar-status { margin-top: 6px; font-size: 12px; }
 .exportar code { font-size: 11px; background: #f3f4f6; padding: 0 3px; border-radius: 3px; }
+/* o botão "×" da pesquisa é o do app (o nativo do Chrome/Edge duplicaria) */
+.busca input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+
+/* Participação do grupo no gasto total */
+.participacao { flex: 1 1 auto; min-width: 120px; display: flex; gap: 2px; height: 18px; border-radius: 4px; overflow: hidden; }
+.participacao span { flex-basis: 0; min-width: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+.participacao.sem-dados { height: auto; font-size: 12px; color: var(--ink-3); align-items: center; }
+.grupo-resumo.participacao-linha { align-items: center; margin-top: 4px; }
+.grupo-resumo.participacao-linha .grupo-linhas { min-height: 0; }
+
+/* Resumo geral (topo): gasto total da Câmara por categoria e detalhes por estado/partido */
+.resumo-geral { max-width: 980px; margin: 14px auto 6px; padding: 10px 12px; background: #f6f6f3; border-radius: 8px; text-align: left; }
+.resumo-geral h3 { margin: 0 0 6px; font-size: 16px; text-align: center; }
+.resumo-geral .grupo-resumo { margin-top: 0; }
+.resumo-geral-acoes { display: flex; justify-content: center; margin-top: 8px; }
+.resumo-detalhes { margin-top: 10px; border-top: 1px solid #e0dfd9; padding-top: 8px; }
+.resumo-detalhes-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.ranking-grupos { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ranking-linha {
+  display: grid; grid-template-columns: minmax(120px, 220px) 1fr 80px 56px; align-items: center; gap: 8px;
+  width: 100%; background: none; border: none; padding: 3px 6px; border-radius: 4px; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--ink); text-align: left;
+}
+.ranking-linha:hover, .ranking-linha:focus-visible { background: #e8f0fc; outline: none; }
+.ranking-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-barra-area { display: block; }
+.ranking-barra { display: flex; gap: 1px; height: 12px; border-radius: 0 3px 3px 0; overflow: hidden; }
+.ranking-barra span { flex-basis: 0; min-width: 0; }
+.ranking-valor, .ranking-pct { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ranking-pct { color: var(--ink-2); }
+.grupo-destacado { animation: grupo-destaque 2.4s ease-out; }
+@keyframes grupo-destaque { 0%, 30% { box-shadow: inset 0 0 0 3px #2a78d6; } 100% { box-shadow: inset 0 0 0 0 transparent; } }
+.composicao-grupos { display: flex; gap: 2px; height: 28px; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+.composicao-grupos button {
+  flex-basis: 0; min-width: 0; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; display: flex; align-items: center; justify-content: center;
+}
+.composicao-grupos button:hover, .composicao-grupos button:focus-visible { filter: brightness(1.12); outline: 2px solid var(--ink); outline-offset: -2px; }
+.resumo-geral .barra-grupo { height: 36px; }
