@@ -33,6 +33,17 @@ const MAX_TENTATIVAS = 4
 const FLUSH_MS = 400
 const PRIMEIRA_LEGISLATURA_COM_DESPESAS = 53
 
+// Cópia do que já se sabe de uma legislatura, para restaurar se a atualização falhar
+const copiaParaRestaurar = (e) => (e && e.status === 'done' ? {
+  total: e.total,
+  byCategory: e.byCategory,
+  despesas: e.despesas || [],
+  detalhado: !!e.detalhado && !e.resumoOnly,
+  fonte: e.fonte || null,
+  atualizadoEm: e.atualizadoEm || null,
+  nDespesas: e.nDespesas,
+} : (e && e.anterior) || null)
+
 export const keyOf = (id, idLegislatura) => `${id}-${idLegislatura}`
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -155,6 +166,7 @@ const novaEntrada = (key, id, idLegislatura, detalhado) => ({
 export default class DespesasLoader {
   constructor(onChange) {
     this.onChange = onChange
+    this.timeoutMs = 30000 // tempo máximo por requisição à API (o gerador de dados estáticos usa mais)
     // Fila de prioridade: tarefas { tipo: 'leg', key } ou { tipo: 'dep', id }
     this.priorityQueue = []
     // Filas em lote: nome -> { ids: [deputadoId], paused, started }
@@ -352,7 +364,30 @@ export default class DespesasLoader {
       total: entry.status === 'done' ? entry.total : 0,
       byCategory: entry.status === 'done' ? entry.byCategory : {},
       manterResumo: entry.status === 'done',
+      anterior: copiaParaRestaurar(entry),
+      falhaAtualizacao: null,
     })
+  }
+
+  /**
+   * Se a atualização falhar (API fora do ar, tempo esgotado), volta aos dados que já eram
+   * conhecidos (ex.: os totais publicados), em vez de apagá-los. Devolve true se restaurou.
+   */
+  restaurarAnterior(key, erro) {
+    const e = this.entries.get(key)
+    const ant = e && e.anterior
+    if (!ant) return false
+    this.update(key, {
+      ...ant,
+      status: 'done',
+      progress: 1,
+      resumoOnly: !ant.detalhado,
+      manterResumo: false,
+      error: null,
+      falhaAtualizacao: erro,
+      anterior: null,
+    })
+    return true
   }
 
   // ---------- fonte estática (arquivos publicados no GitHub Pages) ----------
@@ -397,8 +432,15 @@ export default class DespesasLoader {
       manterResumo: tinhaTotais,
       fonte: null,
       atualizadoEm: null,
+      anterior: copiaParaRestaurar(e),
+      falhaAtualizacao: null,
     })
-    this.update(pk, { key: pk, id, status: 'pending', lista: null, itens: {}, progress: 0, error: null, fonte: null, atualizadoEm: null })
+    const p = this.entries.get(pk)
+    const projAnterior = p && p.status === 'done'
+      ? { lista: p.lista, itens: p.itens, fonte: p.fonte || null, atualizadoEm: p.atualizadoEm || null }
+      : (p && p.anterior) || null
+    this.update(pk, { key: pk, id, status: 'pending', lista: null, itens: {}, progress: 0, error: null, fonte: null, atualizadoEm: null,
+                      anterior: projAnterior, falhaAtualizacao: null })
     this.prioritize(id, idLegislatura)
   }
 
@@ -427,6 +469,8 @@ export default class DespesasLoader {
       error: null,
       fonte: 'estatico',
       atualizadoEm: doc.atualizadoEm || null,
+      anterior: null,
+      falhaAtualizacao: null,
     })
     return 'ok'
   }
@@ -514,13 +558,14 @@ export default class DespesasLoader {
     return legislaturas
   }
 
-  async loadDeputado(id) {
+  async loadDeputado(id, opcoes = {}) {
     const legislaturas = await this.legislaturasDoDeputado(id)
     if (this.stopped) return 'interrompido'
     if (this.preemptRequested) { this.preemptRequested = false; return 'interrompido' }
     const atual = this.legislaturaAtual.get(id)
     // Ordem: gastos da legislatura atual -> projetos -> gastos das legislaturas antigas
-    const etapas = [atual, 'projetos', ...legislaturas.filter((l) => l !== atual)]
+    // (opcoes.projetos === false: só os gastos — o gerador de dados estáticos baixa os projetos depois)
+    const etapas = [atual, ...(opcoes.projetos === false ? [] : ['projetos']), ...legislaturas.filter((l) => l !== atual)]
     for (const etapa of etapas) {
       let r
       if (etapa === 'projetos') {
@@ -606,10 +651,17 @@ export default class DespesasLoader {
         e = this.update(pk, { itens, progress: e.lista.length ? feitos / e.lista.length : 1 })
       }
       if (this.stopped) return 'interrompido'
-      this.update(pk, { status: 'done', progress: 1, fonte: 'api', atualizadoEm: new Date().toISOString() })
+      this.update(pk, { status: 'done', progress: 1, fonte: 'api', atualizadoEm: new Date().toISOString(), anterior: null, falhaAtualizacao: null })
       return 'ok'
     } catch (error) {
-      this.update(pk, { status: 'error', error: (error && error.message) || String(error) })
+      const msg = (error && error.message) || String(error)
+      const ant = this.entries.get(pk).anterior
+      if (ant) {
+        // a atualização falhou: continuam os projetos que já eram conhecidos
+        this.update(pk, { ...ant, status: 'done', progress: 1, error: null, falhaAtualizacao: msg, anterior: null })
+        return 'erro'
+      }
+      this.update(pk, { status: 'error', error: msg })
       return 'erro'
     }
   }
@@ -631,7 +683,9 @@ export default class DespesasLoader {
       try {
         data = await this.fetchPage(entry)
       } catch (error) {
-        this.update(key, { status: 'error', error: (error && error.message) || String(error) })
+        const msg = (error && error.message) || String(error)
+        if (this.restaurarAnterior(key, msg)) return 'erro'
+        this.update(key, { status: 'error', error: msg })
         return 'erro'
       }
       if (this.stopped) return 'interrompido'
@@ -659,6 +713,8 @@ export default class DespesasLoader {
       if (done) {
         patch.resumoOnly = !entry.detalhado
         patch.manterResumo = false
+        patch.anterior = null
+        patch.falhaAtualizacao = null
         patch.fonte = 'api'
         patch.atualizadoEm = new Date().toISOString()
       }
@@ -672,7 +728,7 @@ export default class DespesasLoader {
     let lastError
     for (let tentativa = 0; tentativa < MAX_TENTATIVAS; tentativa++) {
       try {
-        const response = await axios.get(url, { params, headers: { Accept: 'application/json' }, timeout: 30000 })
+        const response = await axios.get(url, { params, headers: { Accept: 'application/json' }, timeout: this.timeoutMs })
         return response.data
       } catch (error) {
         lastError = error

@@ -14,8 +14,17 @@
  *                             ficarem de fora mantêm os dados anteriores e são os primeiros
  *                             da próxima execução.
  *   --paralelo <n>            deputados processados ao mesmo tempo (padrão 2; 8 no modo reaproveitar).
+ *   --timeout-segundos <n>    tempo máximo de cada requisição à API (padrão 60).
  *   --deputados <id,id,...>   só estes deputados (testes).
  *   --max <n>                 só os n primeiros deputados (testes).
+ *
+ * Ordem de trabalho (modo atualizar):
+ *   1. gastos de todos os deputados (até 60% do tempo): legislatura atual e legislaturas
+ *      antigas ainda sem arquivo — assim os gastos de todos ficam em dia a cada execução;
+ *   2. projetos, com o tempo restante, começando pelos atualizados há mais tempo.
+ * Se a API falhar para vários deputados seguidos (fora do ar), a etapa para de consultá-la
+ * e os demais mantêm os dados anteriores. Nada já publicado é apagado por uma falha, e uma
+ * resposta com bem menos despesas do que a versão anterior é descartada como suspeita.
  *
  * O que é reaproveitado da execução anterior (o resto é consultado de novo):
  *   - gastos das legislaturas passadas (não mudam mais);
@@ -29,6 +38,7 @@ import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import axios from 'axios'
 
+const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const API = 'https://dadosabertos.camara.leg.br/api/v2'
 
@@ -67,7 +77,7 @@ async function carregarModulos() {
 // Argumentos
 // ---------------------------------------------------------------------------
 function lerArgumentos(argv) {
-  const a = { modo: 'atualizar', limiteMinutos: 300, paralelo: null }
+  const a = { modo: 'atualizar', limiteMinutos: 300, paralelo: null, timeoutSegundos: 60 }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
     const v = () => {
@@ -81,6 +91,7 @@ function lerArgumentos(argv) {
     else if (k === '--modo') a.modo = v()
     else if (k === '--limite-minutos') a.limiteMinutos = Number(v())
     else if (k === '--paralelo') a.paralelo = Number(v())
+    else if (k === '--timeout-segundos') a.timeoutSegundos = Number(v())
     else if (k === '--deputados') a.deputados = v().split(',').map((s) => Number(s.trim())).filter(Boolean)
     else if (k === '--max') a.max = Number(v())
     else if (k === '--help' || k === '-h') a.ajuda = true
@@ -91,6 +102,7 @@ function lerArgumentos(argv) {
   if (!['atualizar', 'reaproveitar'].includes(a.modo)) throw new Error('--modo deve ser "atualizar" ou "reaproveitar"')
   if (a.anterior && path.resolve(a.anterior) === path.resolve(a.saida)) throw new Error('--anterior e --saida devem ser pastas diferentes')
   if (!(a.limiteMinutos > 0)) throw new Error('--limite-minutos inválido')
+  if (!(a.timeoutSegundos > 0)) throw new Error('--timeout-segundos inválido')
   if (!a.paralelo) a.paralelo = a.modo === 'reaproveitar' ? 8 : 2
   return a
 }
@@ -236,7 +248,7 @@ async function main() {
   const saida = criarSaida(args.saida)
   const categorias = criarCategorias()
   const registros = new Map() // id -> registro do índice
-  const contagem = { gerados: 0, parciais: 0, reaproveitados: 0, semDados: 0 }
+  const contagem = { gastosAtualizados: 0, gastosComFalha: 0, projetosAtualizados: 0, projetosComFalha: 0, reaproveitados: 0, semDados: 0 }
   const erros = []
 
   // Copia um arquivo da execução anterior; devolve true se deu certo
@@ -287,14 +299,24 @@ async function main() {
     registros.set(dep.id, reg)
   }
 
-  /** Consulta a API (só o que mudou) e grava os arquivos do deputado. */
-  async function gerar(dep) {
+  const novoLoader = (id, atual) => {
+    const loader = new DespesasLoader(() => {})
+    loader.timeoutMs = args.timeoutSegundos * 1000
+    loader.legislaturaAtual.set(id, atual)
+    loader.exportar.add(id) // todas as legislaturas com o detalhamento de cada despesa
+    return loader
+  }
+
+  /**
+   * Etapa 1 — gastos: consulta a API (legislatura atual e legislaturas antigas ainda sem
+   * arquivo) e grava os arquivos de despesas. Os projetos anteriores são mantidos por ora.
+   * Devolve { ok, log } — ok = a legislatura atual foi atualizada.
+   */
+  async function gerarGastos(dep) {
     const id = dep.id
     const atual = dep.idLegislatura || legislaturaAtual()
     const ant = antPorId.get(id)
-    const loader = new DespesasLoader(() => {})
-    loader.legislaturaAtual.set(id, atual)
-    loader.exportar.add(id) // todas as legislaturas com o detalhamento de cada despesa
+    const loader = novoLoader(id, atual)
 
     // Legislaturas passadas já publicadas: copiadas, sem consultar a API
     const semente = []
@@ -312,6 +334,67 @@ async function main() {
         })
       }
     }
+    loader.semear(semente)
+
+    try {
+      await loader.loadDeputado(id, { projetos: false })
+    } finally {
+      loader.stop()
+    }
+
+    // Histórico de legislaturas
+    const hist = loader.get(histKeyOf(id))
+    const todas = hist && hist.todasLegislaturas ? hist.todasLegislaturas : (ant && ant.legislaturas) || null
+    const reg = registroBase(dep, todas)
+    const legs = Array.from(new Set([
+      ...(hist && hist.legislaturas ? hist.legislaturas : [atual, ...((todas || []).filter((l) => l >= PRIMEIRA_LEGISLATURA_COM_DESPESAS))]),
+      // nada que já estava publicado é descartado, mesmo se o histórico vier incompleto
+      ...Object.keys((ant && ant.despesas) || {}).map(Number),
+    ]))
+    let atualOk = false
+    const resumoLog = []
+
+    for (const leg of legs) {
+      const e = loader.get(keyOf(id, leg))
+      const infoAnt = ant && ant.despesas && ant.despesas[leg]
+      const manterAnterior = async (motivo) => {
+        erros.push(`${dep.nome} (${id}) — gastos da ${leg}ª: ${motivo}`)
+        if (infoAnt && await copiar(`despesas/${id}/${leg}.json`)) reg.despesas[leg] = infoAnterior(ant, leg)
+      }
+      if (reaproveitadas.has(leg)) {
+        reg.despesas[leg] = reaproveitadas.get(leg)
+      } else if (e && e.status === 'done' && e.detalhado) {
+        const doc = montarDocumentoDespesas(e, agora)
+        // Proteção: os gastos de uma legislatura só crescem. Se a API devolver bem menos
+        // despesas do que já estava publicado (resposta vazia ou incompleta), fica a versão anterior.
+        if (infoAnt && infoAnt.n > 0 && doc.nDespesas < infoAnt.n * 0.9) {
+          await manterAnterior(`resposta suspeita da API (${doc.nDespesas} despesas; antes ${infoAnt.n}) — mantida a versão anterior`)
+          continue
+        }
+        saida.gravar(`despesas/${id}/${leg}.json`, doc)
+        reg.despesas[leg] = { t: doc.total, c: categorias.pares(doc.porCategoria), n: doc.nDespesas, em: agora }
+        if (leg === atual) atualOk = true
+        resumoLog.push(`${leg}ª: ${doc.nDespesas} despesas`)
+      } else {
+        await manterAnterior((e && e.error) || 'não baixados')
+      }
+    }
+
+    // Projetos: por enquanto, os anteriores (a etapa 2 atualiza)
+    if (ant && ant.projetos && await copiar(`projetos/${id}.json`)) reg.projetos = ant.projetos
+    reg.atualizadoEm = atualOk ? agora : (ant && ant.atualizadoEm) || null
+    registros.set(id, reg)
+    return { ok: atualOk, log: resumoLog.join(', ') }
+  }
+
+  /** Etapa 2 — projetos: consulta a API (só os ainda não finalizados) e grava o arquivo. */
+  async function gerarProjetos(dep) {
+    const id = dep.id
+    const reg = registros.get(id)
+    if (!reg) return { ok: false, log: 'sem registro' }
+    const ant = antPorId.get(id)
+    const loader = novoLoader(id, dep.idLegislatura || legislaturaAtual())
+
     // Projetos com situação final: não precisam ser consultados de novo
     let projAnteriores = {}
     if (ant && ant.projetos) {
@@ -327,122 +410,115 @@ async function main() {
       const c = classificar(p)
       if (!p.erro && (c === 'sancionado' || c === 'encerrado')) finais[p.id] = p
     })
-    semente.push({ key: projKeyOf(id), id, status: 'pending', lista: null, itens: finais, progress: 0, error: null })
-    loader.semear(semente)
-
+    loader.semear([{ key: projKeyOf(id), id, status: 'pending', lista: null, itens: finais, progress: 0, error: null }])
     try {
-      await loader.loadDeputado(id)
+      await loader.loadProjetos(id)
     } finally {
       loader.stop()
     }
 
-    // Histórico de legislaturas
-    const hist = loader.get(histKeyOf(id))
-    const todas = hist && hist.todasLegislaturas ? hist.todasLegislaturas : (ant && ant.legislaturas) || null
-    const reg = registroBase(dep, todas)
-    const legs = hist && hist.legislaturas
-      ? hist.legislaturas
-      : Array.from(new Set([atual, ...((todas || []).filter((l) => l >= PRIMEIRA_LEGISLATURA_COM_DESPESAS))]))
-    let completo = !!(hist && hist.legislaturas)
-    const resumoLog = []
-
-    for (const leg of legs) {
-      const e = loader.get(keyOf(id, leg))
-      if (reaproveitadas.has(leg)) {
-        reg.despesas[leg] = reaproveitadas.get(leg)
-      } else if (e && e.status === 'done' && e.detalhado) {
-        const doc = montarDocumentoDespesas(e, agora)
-        saida.gravar(`despesas/${id}/${leg}.json`, doc)
-        reg.despesas[leg] = { t: doc.total, c: categorias.pares(doc.porCategoria), n: doc.nDespesas, em: agora }
-        resumoLog.push(`${leg}ª: ${doc.nDespesas} despesas`)
-      } else {
-        completo = false
-        erros.push(`${dep.nome} (${id}) — gastos da ${leg}ª: ${(e && e.error) || 'não baixados'}`)
-        // mantém a versão anterior, se houver
-        if (ant && ant.despesas && ant.despesas[leg] && await copiar(`despesas/${id}/${leg}.json`)) {
-          reg.despesas[leg] = infoAnterior(ant, leg)
-        }
-      }
-    }
-
-    // Projetos
     const pe = loader.get(projKeyOf(id))
-    if (pe && pe.status === 'done' && pe.lista) {
-      const itens = {}
-      pe.lista.forEach((p) => {
-        let it = pe.itens[p.id]
-        // falha ao consultar um projeto: fica a versão anterior dele
-        if ((!it || it.erro) && projAnteriores[p.id]) it = projAnteriores[p.id]
-        if (it) itens[p.id] = it
-      })
-      const doc = montarDocumentoProjetos(id, { itens }, agora)
-      saida.gravar(`projetos/${id}.json`, doc)
-      const rp = resumirProjetos({ status: 'done', itens, lista: pe.lista })
-      reg.projetos = {
-        protocolados: rp.principal.total,
-        aprovadosESancionados: rp.principal.aprovadosESancionados,
-        sancionados: rp.principal.sancionados.length,
-        emTramitacao: rp.principal.tramitacao.length,
-        coautoria: rp.coautoria.total,
-        n: doc.itens.length,
-        em: agora,
-      }
-      resumoLog.push(`${doc.itens.length} projetos`)
-    } else {
-      completo = false
-      erros.push(`${dep.nome} (${id}) — projetos: ${(pe && pe.error) || 'não baixados'}`)
-      if (ant && ant.projetos && await copiar(`projetos/${id}.json`)) reg.projetos = ant.projetos
+    if (!(pe && pe.status === 'done' && pe.lista)) {
+      erros.push(`${dep.nome} (${id}) — projetos: ${(pe && pe.error) || 'não baixados'} — mantida a versão anterior`)
+      return { ok: false, log: '' }
     }
-
-    reg.atualizadoEm = agora
-    registros.set(id, reg)
-    if (completo) contagem.gerados += 1
-    else contagem.parciais += 1
-    return resumoLog.join(', ')
+    const itens = {}
+    pe.lista.forEach((p) => {
+      let it = pe.itens[p.id]
+      // falha ao consultar um projeto: fica a versão anterior dele
+      if ((!it || it.erro) && projAnteriores[p.id]) it = projAnteriores[p.id]
+      if (it) itens[p.id] = it
+    })
+    const doc = montarDocumentoProjetos(id, { itens }, agora)
+    saida.gravar(`projetos/${id}.json`, doc)
+    const rp = resumirProjetos({ status: 'done', itens, lista: pe.lista })
+    reg.projetos = {
+      protocolados: rp.principal.total,
+      aprovadosESancionados: rp.principal.aprovadosESancionados,
+      sancionados: rp.principal.sancionados.length,
+      emTramitacao: rp.principal.tramitacao.length,
+      coautoria: rp.coautoria.total,
+      n: doc.itens.length,
+      em: agora,
+    }
+    return { ok: true, log: `${doc.itens.length} projetos` }
   }
 
-  // 2. Ordem: primeiro quem não tem dados publicados, depois os atualizados há mais tempo
-  const fila = deputados.slice().sort((a, b) => {
-    const ea = antPorId.get(a.id)
-    const eb = antPorId.get(b.id)
-    const ta = ea ? String(ea.atualizadoEm || '') : ''
-    const tb = eb ? String(eb.atualizadoEm || '') : ''
-    return ta.localeCompare(tb)
-  })
-
-  let feitos = 0
-  let avisouPrazo = false
-  const trabalhador = async () => {
-    for (;;) {
-      const dep = fila.shift()
-      if (!dep) return
-      const t0 = Date.now()
-      let detalhe = ''
-      let como = 'reaproveitado'
-      if (args.modo === 'atualizar' && Date.now() < prazo) {
+  /**
+   * Executa uma etapa para uma fila de deputados, com N em paralelo, até o prazo.
+   * Se a API falhar para muitos deputados seguidos (fora do ar), a etapa para de consultá-la.
+   */
+  async function executarEtapa(nome, fila, prazoEtapa, fazer, seNaoFizer) {
+    let feitos = 0
+    let falhasSeguidas = 0
+    let parou = null
+    const total = fila.length
+    const trabalhador = async () => {
+      for (;;) {
+        const dep = fila.shift()
+        if (!dep) return
+        if (!parou && Date.now() >= prazoEtapa) parou = `limite de tempo da etapa atingido`
+        if (!parou && falhasSeguidas >= LIMITE_FALHAS_SEGUIDAS) parou = `${falhasSeguidas} deputados seguidos com falha na API da Câmara`
+        if (parou) {
+          if (seNaoFizer) await seNaoFizer(dep)
+          continue
+        }
+        const t0 = Date.now()
+        let r
         try {
-          detalhe = await gerar(dep)
-          como = 'atualizado'
+          r = await fazer(dep)
         } catch (e) {
-          erros.push(`${dep.nome} (${dep.id}): ${e.message}`)
-          await reaproveitar(dep)
-          como = 'erro — dados anteriores mantidos'
+          erros.push(`${dep.nome} (${dep.id}) — ${nome}: ${e.message}`)
+          if (seNaoFizer && !registros.has(dep.id)) await seNaoFizer(dep)
+          r = { ok: false, log: `erro: ${e.message}` }
         }
-      } else {
-        if (args.modo === 'atualizar' && !avisouPrazo) {
-          avisouPrazo = true
-          console.log(`Limite de ${args.limiteMinutos} min atingido: os deputados restantes mantêm os dados anteriores.`)
-        }
-        await reaproveitar(dep)
-      }
-      feitos += 1
-      if (args.modo === 'atualizar' || feitos % 50 === 0 || feitos === deputados.length) {
+        falhasSeguidas = r.ok ? 0 : falhasSeguidas + 1
+        feitos += 1
         const s = ((Date.now() - t0) / 1000).toFixed(0)
-        console.log(`[${feitos}/${deputados.length}] ${dep.nome} (${dep.id}): ${como}${detalhe ? ` — ${detalhe}` : ''} (${s}s)`)
+        console.log(`[${nome} ${feitos}/${total}] ${dep.nome} (${dep.id}): ${r.ok ? 'atualizado' : 'falhou — mantidos os dados anteriores'}${r.log ? ` — ${r.log}` : ''} (${s}s)`)
       }
     }
+    await Promise.all(Array.from({ length: Math.max(1, args.paralelo) }, trabalhador))
+    if (parou) console.log(`Etapa "${nome}" interrompida: ${parou}. Os demais deputados mantêm os dados anteriores.`)
+    return { feitos, parou }
   }
-  await Promise.all(Array.from({ length: Math.max(1, args.paralelo) }, trabalhador))
+
+  const emDe = (d, campo) => {
+    const a = antPorId.get(d.id)
+    if (!a) return ''
+    if (campo === 'gastos') {
+      const info = a.despesas && a.despesas[d.idLegislatura || legislaturaAtual()]
+      return String((info && info.em) || '')
+    }
+    return String((a.projetos && a.projetos.em) || '')
+  }
+  // Ordem: primeiro quem não tem dados publicados, depois os atualizados há mais tempo
+  const ordenarPor = (campo) => deputados.slice().sort((a, b) => emDe(a, campo).localeCompare(emDe(b, campo)))
+
+  if (args.modo === 'reaproveitar') {
+    const fila = deputados.slice()
+    await Promise.all(Array.from({ length: Math.max(1, args.paralelo) }, async () => {
+      for (;;) { const dep = fila.shift(); if (!dep) return; await reaproveitar(dep) }
+    }))
+    console.log(`${deputados.length} deputados: dados anteriores mantidos.`)
+  } else {
+    // Etapa 1: gastos de todos (prioridade), com até 60% do tempo; etapa 2: projetos, com o restante
+    const prazoGastos = inicio + (prazo - inicio) * 0.6
+    const r1 = await executarEtapa('gastos', ordenarPor('gastos'), prazoGastos, async (dep) => {
+      const r = await gerarGastos(dep)
+      if (r.ok) contagem.gastosAtualizados += 1
+      else contagem.gastosComFalha += 1
+      return r
+    }, reaproveitar)
+    void r1
+    const r2 = await executarEtapa('projetos', ordenarPor('projetos').filter((d) => registros.has(d.id)), prazo, async (dep) => {
+      const r = await gerarProjetos(dep)
+      if (r.ok) contagem.projetosAtualizados += 1
+      else contagem.projetosComFalha += 1
+      return r
+    }, null)
+    void r2
+  }
 
   // 3. Índice (na ordem da lista: alfabética) e metadados
   const indice = {
@@ -471,7 +547,9 @@ async function main() {
 
   const mb = (saida.bytes / 1024 / 1024).toFixed(1)
   console.log(`\nConcluído em ${meta.duracaoMinutos} min: ${meta.deputados} deputados ` +
-    `(${contagem.gerados} atualizados, ${contagem.parciais} parciais, ${contagem.reaproveitados} mantidos, ${contagem.semDados} sem dados), ` +
+    `(gastos: ${contagem.gastosAtualizados} atualizados, ${contagem.gastosComFalha} com falha; ` +
+    `projetos: ${contagem.projetosAtualizados} atualizados, ${contagem.projetosComFalha} com falha; ` +
+    `${contagem.reaproveitados} só mantidos, ${contagem.semDados} sem dados), ` +
     `${meta.arquivos} arquivos, ${mb} MB.`)
   if (erros.length) console.log(`${erros.length} problema(s) — ver ${path.join(args.saida, 'meta.json')}:\n  ${erros.slice(0, 20).join('\n  ')}`)
   if (saida.bytes > 900 * 1024 * 1024) console.warn('Aviso: perto do limite de 1 GB do GitHub Pages.')

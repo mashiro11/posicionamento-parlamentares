@@ -50,6 +50,23 @@ const OrigemDosDados = ({ entry, onAtualizar }) => {
   if (!entry || entry.status !== 'done' || !entry.fonte) return null
   const data = entry.atualizadoEm ? new Date(entry.atualizadoEm) : null
   const quando = data && !isNaN(data) ? data.toLocaleDateString('pt-BR') : null
+  if (entry.falhaAtualizacao) {
+    return (
+      <div className="warning-banner" style={{ fontSize: 12, margin: '6px 0' }}>
+        Não foi possível buscar dados mais recentes na API da Câmara ({entry.falhaAtualizacao}).
+        {' '}Mostrando os dados {entry.fonte === 'api' ? 'consultados' : 'publicados'}{quando ? ` em ${quando}` : ''}.
+        {onAtualizar && (
+          <>
+            {' '}
+            <button type="button" onClick={onAtualizar}
+              style={{ background: 'none', border: 'none', padding: 0, color: '#1565c0', cursor: 'pointer', textDecoration: 'underline', font: 'inherit' }}>
+              Tentar novamente
+            </button>
+          </>
+        )}
+      </div>
+    )
+  }
   if (entry.fonte === 'api') {
     return <div className="muted" style={{ fontSize: 12, margin: '6px 0' }}>Dados consultados agora na API da Câmara{quando ? ` (${quando})` : ''}.</div>
   }

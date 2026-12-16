@@ -2,7 +2,7 @@ import React from 'react'
 import '../Charts/charts.css'
 import Button from '@material-ui/core/Button'
 import { FaixaLegislaturas } from '../Charts'
-import { formater } from '../../utils.js'
+import { formater, temTotais } from '../../utils.js'
 import { linkRelatadas } from '../../projetos.js'
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
@@ -24,7 +24,7 @@ const statusText = (entry, filaPausada) => {
  *   nas mesmas cores do gráfico detalhado.
  */
 const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) => {
-  const done = entry && entry.status === 'done'
+  const done = temTotais(entry)
   const categoriaSelecionada = criterio && criterio !== 'nome' && criterio !== 'total'
   const participou = resumo && resumo.participou && resumo.participou.length ? resumo.participou : (resumo ? resumo.legs : [])
 

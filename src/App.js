@@ -9,6 +9,7 @@ import { resumirProjetos } from './projetos.js'
 import { montarArquivoExportacao } from './exportacao/mongodb.js'
 import { legislaturaAtual, getLegislatura, PRIMEIRA_LEGISLATURA_COM_DESPESAS } from './legislaturas.js'
 import { criarFonteEstatica, entradasDoIndice, deputadoDoIndice } from './services/dadosEstaticos.js'
+import { temTotais } from './utils.js'
 
 const addPosicao = (deputado) => {
   const pos = posicionamento.find( pos => pos.nomeParlamentar === deputado.nome)
@@ -128,8 +129,9 @@ const App = () => {
       .map(l => {
         const e = despesasStore[keyOf(deputado.id, l)]
         const { inicio, fim } = getLegislatura(l)
-        return { id: l, inicio, fim, status: e ? e.status : 'none', progress: e ? e.progress : 0,
-                 total: e ? e.total : 0, byCategory: e ? e.byCategory : {} }
+        // com os totais preservados durante uma atualização, a legislatura continua "pronta" no cartão
+        return { id: l, inicio, fim, status: !e ? 'none' : temTotais(e) ? 'done' : e.status, progress: e ? e.progress : 0,
+                 total: e ? e.total : 0, byCategory: e ? e.byCategory : {}, atualizando: !!e && e.status !== 'done' && temTotais(e) }
       })
     const historicoConhecido = !!(hist && (hist.legislaturas || hist.status === 'error'))
     // Todas as legislaturas em que participou (da mais recente para a mais antiga).

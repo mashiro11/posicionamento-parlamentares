@@ -54,6 +54,14 @@ sinal e o formato são sempre os mesmos do app.
 | Projetos em tramitação, aprovados e novos | consultados de novo |
 | Falha ao consultar algo | mantém a versão anterior daquele arquivo |
 
+Cada execução trabalha em duas etapas: primeiro os **gastos de todos os deputados** (até 60%
+do tempo), depois os **projetos**, começando pelos atualizados há mais tempo. Se a API da
+Câmara falhar para 10 deputados seguidos (fora do ar ou lenta demais), a etapa para de
+consultá-la e os demais mantêm os dados anteriores. Uma falha nunca apaga dados já
+publicados, e uma resposta com bem menos despesas do que a versão anterior (resposta vazia
+ou incompleta da API) é descartada. O `meta.json` traz as contagens de cada etapa e a lista
+de problemas. Cada requisição espera até 60 s (`--timeout-segundos`).
+
 A primeira execução completa (sem dados anteriores) faz ~170 mil consultas, a maior parte
 para os detalhes dos projetos, e pode passar do limite de 6 horas de um job do GitHub
 Actions. Por isso há `--limite-minutos` (padrão 300): ao atingir o limite, os deputados

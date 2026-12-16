@@ -2,7 +2,7 @@ import React from 'react'
 import Button from '@material-ui/core/Button'
 import ButtonGroup from '@material-ui/core/ButtonGroup'
 import { BarraGrupo, ComposicaoGrupos, RankingGrupos, LegendaFixa } from '../Charts'
-import { formater } from '../../utils'
+import { formater, temTotais } from '../../utils'
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
 
@@ -13,7 +13,7 @@ export const somarGastos = (lista, getEntry) => {
   let carregados = 0
   lista.forEach((d) => {
     const e = getEntry(d)
-    if (!e || e.status !== 'done') return
+    if (!temTotais(e)) return
     carregados += 1
     total += e.total
     Object.entries(e.byCategory || {}).forEach(([c, v]) => { byCategory[c] = (byCategory[c] || 0) + v })

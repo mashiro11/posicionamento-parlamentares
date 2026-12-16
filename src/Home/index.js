@@ -17,7 +17,7 @@ import Button from '@material-ui/core/Button'
 import LinearProgress from '@material-ui/core/LinearProgress'
 
 import { estados, tiposDespesas, verbaDeGabinete } from '../auxData.js'
-import { formater, ordenarDeputados } from '../utils.js'
+import { formater, ordenarDeputados, temTotais } from '../utils.js'
 
 const groupColors = ["#72cb26", "#345718", "#e68d8d", "#7d1e1e","#d6ab4d",
                 "#694e10", "#c1c920", "#7d8226", "#638224", "#97bd4c",
@@ -94,7 +94,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
 
   // "Pronto" = todas as legislaturas do deputado carregadas; a ordenação usa a legislatura atual
   const prontos = deputados.filter(d => getResumo(d).concluido).length
-  const prontosAtual = deputados.filter(d => { const e = getEntry(d); return e && e.status === 'done' }).length
+  const prontosAtual = deputados.filter(d => temTotais(getEntry(d))).length
   const erros = deputados.filter(d => { const e = getEntry(d); return e && e.status === 'error' }).length
 
   // Categorias disponíveis para ordenação (as que aparecem nos dados já baixados)
@@ -140,7 +140,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
 
   const totalDoGrupo = (group) => group.list.reduce((acc, d) => {
     const e = getEntry(d)
-    return acc + (e && e.status === 'done' ? e.total : 0)
+    return acc + (temTotais(e) ? e.total : 0)
   }, 0)
 
   const ordenarGrupos = (grupos) => grupos.slice().sort((a, b) => {

@@ -119,6 +119,40 @@ const Despesas = ({ entry, uf, onRetry, periodoLegislatura, periodoIdx: periodoE
   )
 
 
+  // Só os totais são conhecidos (dados publicados): enquanto o detalhamento é baixado, ou se a
+  // API falhou, mostra os totais em vez de zerar a tela
+  const soTotaisFalha = entry && entry.falhaAtualizacao && entry.status === 'done' && !entry.detalhado
+  const soTotaisCarregando = entry && entry.manterResumo && entry.status !== 'done' && !(entry.despesas || []).length
+  if (soTotaisFalha || soTotaisCarregando) {
+    const cats = Object.entries(entry.byCategory || {}).sort((a, b) => b[1] - a[1])
+    return (
+      <div className="despesas">
+        {soTotaisFalha ? (
+          <div className="warning-banner">
+            Não foi possível baixar os gastos detalhados desta legislatura agora (API da Câmara: {entry.falhaAtualizacao}).
+            {' '}Abaixo, os totais já publicados.{' '}
+            {onRetry && <Button size="small" onClick={onRetry}>Tentar novamente</Button>}
+          </div>
+        ) : (
+          <div>
+            <p className="muted">Baixando os gastos detalhados… Enquanto isso, os totais já conhecidos desta legislatura:</p>
+            <LinearProgress variant={entry.progress ? 'determinate' : 'indeterminate'} value={100 * (entry.progress || 0)} />
+          </div>
+        )}
+        <div className="kpis">
+          <div className="kpi"><div className="label">Total da legislatura</div><div className="value">{formater.format(entry.total || 0)}</div></div>
+        </div>
+        <table className="gastos-table">
+          <tbody>
+            {cats.map(([c, v]) => (
+              <tr key={c}><td>{c}</td><td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formater.format(v)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   // Sem dados ainda, ou legislatura baixada só com os totais (o detalhamento está sendo baixado)
   if (!entry || entry.resumoOnly || entry.detalhado === false || (entry.status === 'pending' && despesas.length === 0)) {
     return (

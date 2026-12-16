@@ -69,7 +69,7 @@ const ordenarDeputados = (lista, getEntry, criterio, direcao) => {
     const pendentes = []
     lista.forEach((d) => {
         const entry = getEntry(d)
-        if (entry && entry.status === 'done') prontos.push({ d, v: valorDoCriterio(entry, criterio) })
+        if (temTotais(entry)) prontos.push({ d, v: valorDoCriterio(entry, criterio) })
         else pendentes.push(d)
     })
     prontos.sort((a, b) => sinal * (a.v - b.v) || porNome(a.d, b.d))
@@ -77,3 +77,10 @@ const ordenarDeputados = (lista, getEntry, criterio, direcao) => {
 }
 
 export { monthNames, monthShort, formatDate, formatCnpjCpf, valorDoCriterio, ordenarDeputados }
+
+/**
+ * A entrada tem totais utilizáveis: já concluída, ou sendo atualizada/detalhada mas com os
+ * totais anteriores preservados (manterResumo). Evita que valores conhecidos "sumam" da tela
+ * enquanto a API da Câmara responde — ou quando ela falha.
+ */
+export const temTotais = (e) => !!e && (e.status === 'done' || (!!e.manterResumo && typeof e.total === 'number'))

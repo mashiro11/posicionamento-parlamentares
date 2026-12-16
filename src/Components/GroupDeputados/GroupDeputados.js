@@ -4,7 +4,7 @@ import LinearProgress from '@material-ui/core/LinearProgress'
 import DeputadoListItem from '../DeputadoListItem'
 import { BarraGrupo, ParticipacaoNoTotal } from '../Charts'
 import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Ordenacao'
-import { formater } from '../../utils'
+import { formater, temTotais } from '../../utils'
 import { cotaMensal } from '../../auxData'
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
@@ -27,7 +27,7 @@ const GroupDeputados = ({ group, idGrupo, getEntry, getResumo, onSelect, style, 
   const filtrando = !!((buscaGeral && buscaGeral.trim()) || busca.trim())
 
   // Legislatura atual (gasto do grupo) x todas as legislaturas (carregamento completo)
-  const prontosAtual = group.list.filter((d) => { const e = getEntry(d); return e && e.status === 'done' })
+  const prontosAtual = group.list.filter((d) => temTotais(getEntry(d)))
   const totalGrupo = prontosAtual.reduce((acc, d) => acc + getEntry(d).total, 0)
   // Soma, por categoria, dos gastos de cada deputado do grupo (legislatura atual)
   const somaCategorias = {}
