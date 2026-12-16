@@ -9,19 +9,44 @@ import { legislaturaAtual } from '../../legislaturas.js'
  * (arquivos oficiais de 2009, 2016, 2024 e 2025). As demais ficam em cinza.
  */
 const PALETA = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948']
-const COR_OUTRAS = '#a8a7a0'
+// Cores das demais categorias: todas saturadas (nenhuma em tom de cinza), escolhidas para ficar
+// a pelo menos ~10 (ΔE OKLab ×100) de qualquer outra cor do conjunto
+const PALETA_EXTRA = ['#841c58', '#39b5ff', '#b249ac', '#984b16', '#004f8b', '#a4932e', '#50ddd5', '#937af7',
+  '#7fe06a', '#225c13', '#5f279e', '#dcaefe', '#dc81f0', '#814a8d', '#92ba66', '#b11f4b']
+const COR_OUTRAS = '#a8a7a0' // mantida só por compatibilidade (não é mais usada nos gráficos)
 const OUTRAS = '__outras__'
 
-const CATEGORIAS_COM_COR = [
-  'DIVULGAÇÃO DA ATIVIDADE PARLAMENTAR.',                       // azul
-  'PASSAGEM AÉREA - SIGEPA',                                    // laranja
-  'LOCAÇÃO OU FRETAMENTO DE VEÍCULOS AUTOMOTORES',              // verde-água
-  'COMBUSTÍVEIS E LUBRIFICANTES.',                              // amarelo
-  'MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR',  // rosa
-  'TELEFONIA',                                                  // verde
-  'CONSULTORIAS, PESQUISAS E TRABALHOS TÉCNICOS.',              // violeta
-  'PASSAGEM AÉREA - RPA',                                       // vermelho
+// Categorias da cota parlamentar (CEAP) e sua cor fixa, na ordem em que aparecem nas legendas.
+// As 8 primeiras são as de maior gasto; depois as demais atuais e, por fim, nomes usados em anos antigos.
+const CATEGORIAS = [
+  ['DIVULGAÇÃO DA ATIVIDADE PARLAMENTAR.', PALETA[0]],                         // azul
+  ['PASSAGEM AÉREA - SIGEPA', PALETA[1]],                                      // laranja
+  ['LOCAÇÃO OU FRETAMENTO DE VEÍCULOS AUTOMOTORES', PALETA[2]],                // verde-água
+  ['COMBUSTÍVEIS E LUBRIFICANTES.', PALETA[3]],                                // amarelo
+  ['MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR', PALETA[4]],    // rosa
+  ['TELEFONIA', PALETA[5]],                                                    // verde
+  ['CONSULTORIAS, PESQUISAS E TRABALHOS TÉCNICOS.', PALETA[6]],                // violeta
+  ['PASSAGEM AÉREA - RPA', PALETA[7]],                                         // vermelho
+  ['SERVIÇO DE TÁXI, PEDÁGIO E ESTACIONAMENTO', PALETA_EXTRA[0]],              // vinho
+  ['FORNECIMENTO DE ALIMENTAÇÃO DO PARLAMENTAR', PALETA_EXTRA[1]],             // azul-céu
+  ['HOSPEDAGEM ,EXCETO DO PARLAMENTAR NO DISTRITO FEDERAL.', PALETA_EXTRA[2]], // magenta
+  ['PASSAGEM AÉREA - REEMBOLSO', PALETA_EXTRA[3]],                             // marrom
+  ['LOCAÇÃO OU FRETAMENTO DE AERONAVES', PALETA_EXTRA[4]],                     // azul-marinho
+  ['SERVIÇO DE SEGURANÇA PRESTADO POR EMPRESA ESPECIALIZADA.', PALETA_EXTRA[5]], // oliva
+  ['PASSAGENS TERRESTRES, MARÍTIMAS OU FLUVIAIS', PALETA_EXTRA[6]],            // turquesa
+  ['ASSINATURA DE PUBLICAÇÕES', PALETA_EXTRA[7]],                              // lavanda
+  ['LOCAÇÃO OU FRETAMENTO DE EMBARCAÇÕES', PALETA_EXTRA[9]],                   // verde-escuro
+  ['AQUISIÇÃO DE TOKENS E CERTIFICADOS DIGITAIS', PALETA_EXTRA[11]],           // lilás
+  ['PARTICIPAÇÃO EM CURSO, PALESTRA OU EVENTO SIMILAR', PALETA_EXTRA[12]],     // orquídea
+  // nomes de anos anteriores
+  ['SERVIÇOS POSTAIS', PALETA_EXTRA[8]],                                       // verde-limão
+  ['LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES', PALETA_EXTRA[10]], // roxo
+  ['LOCOMOÇÃO, ALIMENTAÇÃO E HOSPEDAGEM', PALETA_EXTRA[13]],                   // ameixa
+  ['AQUISIÇÃO OU LOC. DE SOFTWARE; SERV. POSTAIS; ASS.', PALETA_EXTRA[14]],    // verde-sálvia
+  ['AQUISIÇÃO DE MATERIAL DE ESCRITÓRIO.', PALETA_EXTRA[15]],                  // carmim
 ]
+const N_CATEGORIAS_ATUAIS = 19 // as anteriores a "SERVIÇOS POSTAIS" (as demais só aparecem em anos antigos)
+const CATEGORIAS_COM_COR = CATEGORIAS.map(([c]) => c)
 // Rótulos dentro das colunas: valor mínimo e altura mínima (px) para o texto caber
 const VALOR_MINIMO_ROTULO = 3000
 const ALTURA_MINIMA_ROTULO = 10
@@ -44,29 +69,37 @@ const corDoTexto = (fundo) => {
   return contrasteBranco >= contrasteEscuro ? '#ffffff' : '#1f2328'
 }
 
-const normalizar = (s) => (s || '').trim().toUpperCase()
-const POSICAO_DA_CATEGORIA = new Map(CATEGORIAS_COM_COR.map((c, i) => [normalizar(c), i]))
+// (espaços repetidos aparecem em nomes antigos, ex.: "LOCOMOÇÃO, ALIMENTAÇÃO E  HOSPEDAGEM")
+const normalizar = (s) => (s || '').trim().replace(/\s+/g, ' ').toUpperCase()
+const POSICAO_DA_CATEGORIA = new Map(CATEGORIAS.map(([c], i) => [normalizar(c), i]))
+const COR_DA_CATEGORIA = new Map(CATEGORIAS.map(([c, cor]) => [normalizar(c), cor]))
+const TODAS_AS_CORES = [...PALETA, ...PALETA_EXTRA]
+
+// Categoria desconhecida (nome novo da Câmara): cor fixa derivada do nome, nunca cinza
+const corPorNome = (cat) => {
+  let h = 0
+  for (const ch of normalizar(cat)) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return TODAS_AS_CORES[h % TODAS_AS_CORES.length]
+}
 
 const posicaoDaCategoria = (cat) => {
   const p = POSICAO_DA_CATEGORIA.get(normalizar(cat))
-  return p === undefined ? PALETA.length : p
+  return p === undefined ? CATEGORIAS.length : p
 }
-const corDaCategoria = (cat) => {
-  const p = posicaoDaCategoria(cat)
-  return p < PALETA.length ? PALETA[p] : COR_OUTRAS
-}
+const corDaCategoria = (cat) => COR_DA_CATEGORIA.get(normalizar(cat)) || corPorNome(cat)
 
 /** Cores das categorias presentes nestas despesas (ou nestes totais por categoria). */
 const coresPorCategoria = (despesasOuTotais) => {
   const presentes = Array.isArray(despesasOuTotais)
     ? Array.from(new Set(despesasOuTotais.map((d) => d.tipoDespesa)))
     : Object.keys(despesasOuTotais || {})
-  const porPosicao = (a, b) => posicaoDaCategoria(a) - posicaoDaCategoria(b)
+  const porPosicao = (a, b) => posicaoDaCategoria(a) - posicaoDaCategoria(b) || a.localeCompare(b, 'pt-BR')
+  // Toda categoria tem cor própria; não há mais o grupo cinza "Outras categorias"
   return {
     cor: corDaCategoria,
-    grupo: (cat) => (posicaoDaCategoria(cat) < PALETA.length ? cat : OUTRAS),
-    coloridas: presentes.filter((c) => posicaoDaCategoria(c) < PALETA.length).sort(porPosicao),
-    outras: presentes.filter((c) => posicaoDaCategoria(c) >= PALETA.length).sort(),
+    grupo: (cat) => cat,
+    coloridas: presentes.slice().sort(porPosicao),
+    outras: [],
   }
 }
 
@@ -446,13 +479,21 @@ const RankingGrupos = ({ grupos, total, onSelect, formatValue = (v) => v, compac
   )
 }
 
-const LegendaFixa = () => (
-  <div className="legenda" style={{ justifyContent: 'center' }} aria-label="Legenda das categorias">
-    {CATEGORIAS_COM_COR.map((cat) => (
-      <span key={cat} className="legenda-item"><span className="swatch" style={{ background: corDaCategoria(cat) }} />{cat}</span>
-    ))}
-    <span className="legenda-item"><span className="swatch" style={{ background: COR_OUTRAS }} />Outras categorias</span>
-  </div>
-)
+/**
+ * Legenda das cores. Com `categorias`, mostra só essas (ex.: as presentes nos dados), na
+ * ordem fixa; sem, mostra as categorias atuais da cota parlamentar.
+ */
+const LegendaFixa = ({ categorias }) => {
+  const lista = categorias && categorias.length
+    ? categorias.slice().sort((a, b) => posicaoDaCategoria(a) - posicaoDaCategoria(b) || a.localeCompare(b, 'pt-BR'))
+    : CATEGORIAS_COM_COR.slice(0, N_CATEGORIAS_ATUAIS)
+  return (
+    <div className="legenda" style={{ justifyContent: 'center' }} aria-label="Legenda das categorias">
+      {lista.map((cat) => (
+        <span key={cat} className="legenda-item"><span className="swatch" style={{ background: corDaCategoria(cat) }} />{cat}</span>
+      ))}
+    </div>
+  )
+}
 
-export { BarraGrupo, ParticipacaoNoTotal, RankingGrupos, ComposicaoGrupos, LegendaFixa, HorizontalBarChart, ColumnChart, LegendaCategorias, MiniLegislaturas, FaixaLegislaturas, coresPorCategoria, segmentosPorCategoria, segmentosDeTotais, corDaCategoria, PALETA, COR_OUTRAS }
+export { BarraGrupo, ParticipacaoNoTotal, RankingGrupos, ComposicaoGrupos, LegendaFixa, HorizontalBarChart, ColumnChart, LegendaCategorias, MiniLegislaturas, FaixaLegislaturas, coresPorCategoria, segmentosPorCategoria, segmentosDeTotais, corDaCategoria, PALETA, PALETA_EXTRA, COR_OUTRAS }

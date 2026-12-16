@@ -77,7 +77,7 @@ const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, o
         <div className="resumo-detalhes">
           <div className="resumo-legenda">
             <div className="resumo-legenda-titulo">Tipos de gasto (cores usadas em todos os gráficos)</div>
-            <LegendaFixa/>
+            <LegendaFixa categorias={Object.keys(geral.byCategory)} />
           </div>
           <div className="resumo-detalhes-cab">
             <span>Gasto total por</span>
