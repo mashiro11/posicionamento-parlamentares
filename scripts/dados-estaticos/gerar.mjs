@@ -324,6 +324,8 @@ async function main() {
     if (ant && ant.despesas) {
       for (const leg of Object.keys(ant.despesas).map(Number)) {
         if (leg >= atual) continue
+        // arquivo sem nenhuma despesa: pode ter vindo de uma resposta vazia da API; consulta de novo
+        if (!(ant.despesas[leg] && ant.despesas[leg].n > 0)) continue
         if (!(await copiar(`despesas/${id}/${leg}.json`))) continue
         const info = infoAnterior(ant, leg)
         reaproveitadas.set(leg, info)
@@ -359,7 +361,10 @@ async function main() {
       const infoAnt = ant && ant.despesas && ant.despesas[leg]
       const manterAnterior = async (motivo) => {
         erros.push(`${dep.nome} (${id}) — gastos da ${leg}ª: ${motivo}`)
-        if (infoAnt && await copiar(`despesas/${id}/${leg}.json`)) reg.despesas[leg] = infoAnterior(ant, leg)
+        // (um arquivo anterior vazio da legislatura atual não é mantido: sem ele, o app consulta a API)
+        if (infoAnt && !(leg === atual && !(infoAnt.n > 0)) && await copiar(`despesas/${id}/${leg}.json`)) {
+          reg.despesas[leg] = infoAnterior(ant, leg)
+        }
       }
       if (reaproveitadas.has(leg)) {
         reg.despesas[leg] = reaproveitadas.get(leg)
@@ -369,6 +374,12 @@ async function main() {
         // despesas do que já estava publicado (resposta vazia ou incompleta), fica a versão anterior.
         if (infoAnt && infoAnt.n > 0 && doc.nDespesas < infoAnt.n * 0.9) {
           await manterAnterior(`resposta suspeita da API (${doc.nDespesas} despesas; antes ${infoAnt.n}) — mantida a versão anterior`)
+          continue
+        }
+        // Legislatura atual sem nenhuma despesa: a API às vezes responde vazio sob carga.
+        // Não publica o arquivo vazio (o app consulta a API ao abrir o deputado).
+        if (leg === atual && doc.nDespesas === 0) {
+          await manterAnterior('a API devolveu 0 despesas para a legislatura atual — arquivo vazio não publicado')
           continue
         }
         saida.gravar(`despesas/${id}/${leg}.json`, doc)

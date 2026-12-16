@@ -37,6 +37,12 @@ export const categoriasDoIndice = (indice, pares) => {
   return out
 }
 
+// Legislatura atual do deputado publicada com 0 despesas (não é confiável: ver acima)
+const vazioSuspeito = (d, leg) => {
+  const info = d.despesas && d.despesas[leg]
+  return !!info && Number(leg) === Number(d.idLegislatura) && !(info.n > 0)
+}
+
 export const criarFonteEstatica = (base = BASE_DADOS) => {
   let promessa = null
   let porId = new Map()
@@ -64,6 +70,9 @@ export const criarFonteEstatica = (base = BASE_DADOS) => {
       const d = ind && porId.get(id)
       const info = d && d.despesas && d.despesas[idLegislatura]
       if (!info) return null
+      // legislatura atual publicada sem despesas: provavelmente uma resposta vazia da API na
+      // geração dos dados — consulta a API ao vivo
+      if (vazioSuspeito(d, idLegislatura)) return null
       const doc = await lerJson(`${base}/despesas/${id}/${idLegislatura}.json`)
       return { ...expandirDespesas(doc), atualizadoEm: info.em || ind.geradoEm }
     },
@@ -115,6 +124,7 @@ export const entradasDoIndice = (ind, { keyOf, histKeyOf, primeiraLegislatura })
     comDados.forEach((leg) => {
       const info = despesas[leg]
       if (!info) return // sem arquivo: será baixada da API quando necessário
+      if (vazioSuspeito(d, leg)) return // idem: arquivo vazio da legislatura atual
       entradas.push({
         key: keyOf(d.id, leg), id: d.id, idLegislatura: leg,
         status: 'done', detalhado: false, resumoOnly: true, despesas: [],
