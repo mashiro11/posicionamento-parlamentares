@@ -162,8 +162,8 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
       <div>
         <div className="nota lista-nota">
           Barra de cada grupo: como a soma dos gastos dos deputados na legislatura atual se divide entre
-          as categorias (o valor total aparece ao lado; a legenda das cores está em "Detalhes", no gasto total da Câmara).
-          Abaixo dela, a participação do grupo no gasto total.
+          as categorias (o valor total aparece ao lado; a legenda das cores está em "Detalhes", no gasto total com a cota parlamentar).
+          Abaixo dela, a participação do grupo no gasto total com a cota parlamentar.
         </div>
         {pesquisando && visiveis.length === 0 && <div className="grupo-nenhum">Nenhum deputado encontrado.</div>}
         {visiveis.map((group, index) =>

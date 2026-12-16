@@ -22,7 +22,8 @@ export const somarGastos = (lista, getEntry) => {
 }
 
 /**
- * Topo da lista: gasto total da Câmara na legislatura atual, dividido por tipo de despesa.
+ * Topo da lista: gasto total dos deputados com a cota parlamentar (CEAP) na legislatura atual,
+ * dividido por tipo de despesa. Não é o gasto total da Câmara (salários, pessoal etc. ficam de fora).
  * "Detalhes" abre a participação de cada estado ou partido no total; clicar em um grupo
  * leva até ele na lista (onIrParaGrupo).
  */
@@ -55,8 +56,8 @@ const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, o
   const ir = (g) => onIrParaGrupo(tipo, g.chave)
 
   return (
-    <section className="resumo-geral" aria-label="Gasto total da Câmara">
-      <h3>Gasto total da Câmara na legislatura atual: {formater.format(geral.total)}{parcial && ' *'}</h3>
+    <section className="resumo-geral" aria-label="Gasto total com a cota parlamentar">
+      <h3>Gasto total dos deputados com a cota parlamentar (CEAP) na legislatura atual: {formater.format(geral.total)}{parcial && ' *'}</h3>
       <div className="grupo-resumo">
         <BarraGrupo byCategory={geral.byCategory} formatValue={formater.format} compactValue={compact.format} />
       </div>

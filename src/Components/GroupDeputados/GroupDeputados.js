@@ -60,11 +60,11 @@ const GroupDeputados = ({ group, idGrupo, getEntry, getResumo, onSelect, style, 
           </div>
           <BarraGrupo byCategory={somaCategorias} formatValue={formater.format} compactValue={compact.format} />
         </div>
-        {/* Quanto o grupo representa no gasto total da Câmara (legislatura atual) */}
+        {/* Quanto o grupo representa no gasto total com a cota parlamentar (legislatura atual) */}
         <div className="grupo-resumo participacao-linha">
           <div className="grupo-linhas">
             <div className="grupo-linha">
-              Participação no gasto total da Câmara: <strong>{totalGeral > 0 ? `${(100 * totalGrupo / totalGeral).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—'}</strong>{parcial && ' *'}
+              Participação no gasto total com a cota parlamentar: <strong>{totalGeral > 0 ? `${(100 * totalGrupo / totalGeral).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—'}</strong>{parcial && ' *'}
             </div>
           </div>
           <ParticipacaoNoTotal valor={totalGrupo} total={totalGeral} formatValue={formater.format}
