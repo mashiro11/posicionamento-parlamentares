@@ -8,6 +8,7 @@ import { getJson } from '../../request.js'
 import { formater } from '../../utils.js'
 import { cotaMensal } from '../../auxData.js'
 import { legislaturaAtual, getLegislatura, PRIMEIRA_LEGISLATURA_COM_DESPESAS } from '../../legislaturas.js'
+import { cargoDaMesa, SOBRE_A_MESA } from '../../mesaDiretora.js'
 import '../Charts/charts.css'
 
 const Legislaturas = ({ atual, participou, selecionada, onSelect }) => {
@@ -65,7 +66,45 @@ const OrigemDosDados = ({ entry, onAtualizar }) => {
   )
 }
 
-const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, exportacao, prioritize, atualizarDaApi }) => {
+const dataBr = (iso) => {
+  const d = iso ? new Date(iso) : null
+  return d && !isNaN(d) ? d.toLocaleDateString('pt-BR') : null
+}
+
+// Cargo na Mesa Diretora, com o resumo das atribuições e os links para as normas
+const CargoNaMesa = ({ membro }) => {
+  const cargo = cargoDaMesa(membro.titulo)
+  if (!cargo) return null
+  const inicio = dataBr(membro.dataInicio)
+  const fim = dataBr(membro.dataFim)
+  return (
+    <section className="cargo-mesa" aria-label="Cargo na Mesa Diretora">
+      <div className="cargo-mesa-cab">
+        <span className="cargo-mesa-selo">Mesa Diretora</span>
+        <strong>{membro.titulo}</strong>
+        {inicio && <span className="muted"> · desde {inicio}{fim ? ` até ${fim}` : ''}</span>}
+      </div>
+      <details>
+        <summary>Ver atribuições</summary>
+        <ul className="cargo-mesa-lista">
+          {cargo.atribuicoes.map((a) => <li key={a}>{a}</li>)}
+        </ul>
+        <p className="cargo-mesa-texto">{SOBRE_A_MESA.texto}</p>
+        <div className="cargo-mesa-fontes">
+          <span className="muted">Texto completo:</span>
+          <ul>
+            {[...cargo.fontes, ...SOBRE_A_MESA.fontes.filter((f) => !cargo.fontes.includes(f))].map((f) => (
+              <li key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer">{f.rotulo} ↗</a></li>
+            ))}
+          </ul>
+          <span className="muted">Resumo elaborado a partir dessas normas; em caso de dúvida, vale o texto oficial.</span>
+        </div>
+      </details>
+    </section>
+  )
+}
+
+const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, exportacao, prioritize, atualizarDaApi, membroMesa }) => {
   const [aba, setAba] = React.useState(0) // 0: gastos, 1: projetos
   const atual = deputado.idLegislatura || legislaturaAtual()
   const [legislatura, setLegislatura] = React.useState(atual)
@@ -114,6 +153,8 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, exportacao, prioriti
           {exportacao && <ExportarMongo deputado={deputado} exportacao={exportacao} />}
         </div>
       </div>
+
+      {membroMesa && <CargoNaMesa membro={membroMesa} />}
 
       <Tabs value={aba} onChange={(e, v) => setAba(v)} indicatorColor="primary" style={{ marginTop: 12, borderBottom: '1px solid #e5e7eb' }}>
         <Tab label="Gastos" />

@@ -9,6 +9,7 @@ import '../Components/Charts/charts.css'
 import '../layout.css'
 import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Components/Ordenacao'
 import ResumoGeral, { somarGastos } from '../Components/ResumoGeral'
+import { membroDaMesa } from '../mesaDiretora.js'
 
 import Modal from '@material-ui/core/Modal'
 import Paper from '@material-ui/core/Paper'
@@ -159,13 +160,10 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
     const visiveis = pesquisando ? ordenados.filter(g => filtrarPorNome(g.list, busca).length > 0) : ordenados
     return (
       <div>
-        <div className="lista-intro">
-          <ComposicaoCamara grupos={ordenados} tipo={tipo} onSelect={(title) => irParaGrupo(tipo, title)} />
-          <div className="nota">
-            Barra de cada grupo: como a soma dos gastos dos deputados na legislatura atual se divide entre
-            as categorias (o valor total aparece ao lado; a legenda das cores está em "Detalhes", no gasto total da Câmara).
-            Abaixo dela, a participação do grupo no gasto total.
-          </div>
+        <div className="nota lista-nota">
+          Barra de cada grupo: como a soma dos gastos dos deputados na legislatura atual se divide entre
+          as categorias (o valor total aparece ao lado; a legenda das cores está em "Detalhes", no gasto total da Câmara).
+          Abaixo dela, a participação do grupo no gasto total.
         </div>
         {pesquisando && visiveis.length === 0 && <div className="grupo-nenhum">Nenhum deputado encontrado.</div>}
         {visiveis.map((group, index) =>
@@ -283,6 +281,15 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
         )}
       </section>
 
+      {/* Composição da Câmara: por partido quando a lista está agrupada por partido; senão, por estado */}
+      {deputados.length > 0 && (
+        <section className="lista-intro" aria-label="Composição atual da Câmara">
+          <ComposicaoCamara grupos={groupBy === 1 ? gruposPorPartido : gruposPorEstado}
+            tipo={groupBy === 1 ? 'partido' : 'estado'}
+            onSelect={(title) => irParaGrupo(groupBy === 1 ? 'partido' : 'estado', title)} />
+        </section>
+      )}
+
       {deputados.length > 0 && (
         <ResumoGeral deputados={deputados} getEntry={entryAtual}
           gruposPorEstado={gruposPorEstado} gruposPorPartido={gruposPorPartido} onIrParaGrupo={irParaGrupo} />
@@ -317,7 +324,6 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
       </section>
 
       <section aria-label="Deputados">
-        <h2 className="secao-titulo">Todos os deputados</h2>
         {deputados.length > 0 && conteudo()}
         <div className="rodape-acoes"><SaveDataButton getData={getSaveData}/></div>
       </section>
@@ -325,7 +331,8 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
       <Modal open={!!deputadoDetalhado} onClose={onDetailedClose}>
         <Paper className="modal-detalhe">
           <div className="modal-fechar"><Button size="small" variant="outlined" onClick={onDetailedClose}>Fechar</Button></div>
-          {deputadoDetalhado && <DeputadoDetalhe deputado={deputadoDetalhado} getEntry={getEntry} getProjetos={getProjetos} exportacao={exportacao} prioritize={prioritize} atualizarDaApi={atualizarDaApi}/>}
+          {deputadoDetalhado && <DeputadoDetalhe deputado={deputadoDetalhado} getEntry={getEntry} getProjetos={getProjetos} exportacao={exportacao} prioritize={prioritize} atualizarDaApi={atualizarDaApi}
+            membroMesa={membroDaMesa(mesaDiretora, deputadoDetalhado)}/>}
         </Paper>
       </Modal>
     </div>
