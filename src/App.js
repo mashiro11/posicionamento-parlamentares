@@ -184,6 +184,13 @@ const App = () => {
     [despesasStore]
   )
 
+  // Legislaturas em que o deputado participou, segundo o carregador (índice estático ou API).
+  // É a mesma informação usada no cartão; null enquanto não for conhecida.
+  const getHistorico = React.useCallback((deputado) => {
+    const h = despesasStore[histKeyOf(deputado.id)]
+    return h && h.status === 'done' && h.todasLegislaturas && h.todasLegislaturas.length ? h.todasLegislaturas : null
+  }, [despesasStore])
+
   // ---------- Download dos dados de um deputado (formato MongoDB) ----------
   const prepararExportacao = React.useCallback(
     (deputado) => loader.prepararExportacao(deputado.id, deputado.idLegislatura || legislaturaAtual()),
@@ -257,6 +264,7 @@ const App = () => {
           getEntry={getEntry}
           getResumo={getResumo}
           getProjetos={getProjetos}
+          getHistorico={getHistorico}
           exportacao={{ preparar: prepararExportacao, estado: estadoExportacao, gerar: gerarExportacao }}
           prioritize={prioritize}
           loadingDeputado={loadingDeputado}

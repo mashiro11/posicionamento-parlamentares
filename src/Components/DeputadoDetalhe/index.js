@@ -104,11 +104,12 @@ const CargoNaMesa = ({ membro }) => {
   )
 }
 
-const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, exportacao, prioritize, atualizarDaApi, membroMesa }) => {
+const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, exportacao, prioritize, atualizarDaApi, membroMesa }) => {
   const [aba, setAba] = React.useState(0) // 0: gastos, 1: projetos
   const atual = deputado.idLegislatura || legislaturaAtual()
   const [legislatura, setLegislatura] = React.useState(atual)
-  const [participou, setParticipou] = React.useState(null)
+  // Histórico consultado agora na API (null = aguardando; false = a consulta falhou)
+  const [historicoApi, setHistoricoApi] = React.useState(null)
   const [detalhes, setDetalhes] = React.useState(null)
 
   // Coloca o deputado (na legislatura escolhida) na frente da fila de download
@@ -119,19 +120,30 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, exportacao, prioriti
   React.useEffect(() => {
     let cancelado = false
     setLegislatura(atual)
-    setParticipou(null)
+    setHistoricoApi(null)
     getJson(`deputados/${deputado.id}`)
       .then((r) => !cancelado && setDetalhes(r.dados))
       .catch(() => {})
     getJson(`deputados/${deputado.id}/historico`)
       .then((r) => {
         if (cancelado) return
-        const ids = Array.from(new Set((r.dados || []).map((h) => h.idLegislatura))).sort((a, b) => a - b)
-        setParticipou(ids.length ? ids : [atual])
+        const ids = Array.from(new Set((r.dados || []).map((h) => h.idLegislatura)))
+        setHistoricoApi(ids.length ? ids : false)
       })
-      .catch(() => !cancelado && setParticipou([atual]))
+      .catch(() => !cancelado && setHistoricoApi(false))
     return () => { cancelado = true }
   }, [deputado.id, atual])
+
+  // Legislaturas em que participou: o mesmo histórico do cartão (dados publicados ou carregador),
+  // completado pela consulta à API. Se a API falhar, o histórico do cartão continua valendo —
+  // antes, uma falha aqui deixava só a legislatura atual disponível.
+  const historicoCartao = getHistorico ? getHistorico(deputado) : null
+  const participou = React.useMemo(() => {
+    if (historicoApi === null && !historicoCartao) return null
+    const ids = new Set([...(historicoApi || []), ...(historicoCartao || [])])
+    if (!ids.size) ids.add(atual)
+    return Array.from(ids).sort((a, b) => a - b)
+  }, [historicoApi, historicoCartao, atual])
 
   const entry = getEntry(deputado, legislatura)
   const leg = getLegislatura(legislatura)

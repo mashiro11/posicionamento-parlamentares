@@ -57,7 +57,7 @@ const dataCurta = (iso) => {
   return d && !isNaN(d) ? d.toLocaleDateString('pt-BR') : '?'
 }
 
-const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDiretora, getEntry, getResumo, getProjetos, exportacao, prioritize, loadingDeputado, loadingEntry,
+const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDiretora, getEntry, getResumo, getProjetos, getHistorico, exportacao, prioritize, loadingDeputado, loadingEntry,
                loaderStatus, carregarTodos, pausarCarregamento, carregarFila, pausarFila}) => {
   const [groupBy, setGroupBy] = React.useState(0)           // 0: Estado, 1: Partido, 2: Todos
   const [orderGroupsBy, setOrderGroupsBy] = React.useState(0) // 0: A-Z, 1: Quantidade, 2: Gasto do grupo
@@ -331,7 +331,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
       <Modal open={!!deputadoDetalhado} onClose={onDetailedClose}>
         <Paper className="modal-detalhe">
           <div className="modal-fechar"><Button size="small" variant="outlined" onClick={onDetailedClose}>Fechar</Button></div>
-          {deputadoDetalhado && <DeputadoDetalhe deputado={deputadoDetalhado} getEntry={getEntry} getProjetos={getProjetos} exportacao={exportacao} prioritize={prioritize} atualizarDaApi={atualizarDaApi}
+          {deputadoDetalhado && <DeputadoDetalhe deputado={deputadoDetalhado} getEntry={getEntry} getProjetos={getProjetos} getHistorico={getHistorico} exportacao={exportacao} prioritize={prioritize} atualizarDaApi={atualizarDaApi}
             membroMesa={membroDaMesa(mesaDiretora, deputadoDetalhado)}/>}
         </Paper>
       </Modal>
