@@ -43,7 +43,7 @@ const GroupDeputados = ({ group, idGrupo, getEntry, getResumo, onSelect, style, 
   const pausada = !!(fila && fila.started && fila.paused && faltam > 0)
 
   return (
-    <div id={`grupo-${idGrupo}`} style={{ backgroundColor: index % 2 === 0 ? '#eeeeee' : '#dddddd', padding: '8px 0', scrollMarginTop: 8 }}>
+    <div id={`grupo-${idGrupo}`} className={`grupo ${index % 2 === 0 ? 'grupo-par' : 'grupo-impar'}`}>
       <div className="grupo-cab">
         <div className="grupo-titulo">
           {group.name ? `${group.name} - (${group.title})` : group.title} — {group.list.length} Deputados
@@ -81,7 +81,7 @@ const GroupDeputados = ({ group, idGrupo, getEntry, getResumo, onSelect, style, 
       </div>
 
       {/* Fila de carregamento só deste grupo */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, margin: '6px 0', fontSize: 13 }}>
+      <div className="grupo-carga">
         {carregando ? (
           <Button size="small" variant="outlined" color="primary" onClick={onPausar}>Pausar</Button>
         ) : faltam > 0 ? (
@@ -114,7 +114,7 @@ const GroupDeputados = ({ group, idGrupo, getEntry, getResumo, onSelect, style, 
           )} />
       </div>
 
-      <div style={style}>
+      <div className="cartoes-grade" style={style}>
         {visiveis.length === 0 && <div className="grupo-nenhum">Nenhum deputado deste grupo corresponde à pesquisa.</div>}
         {visiveis.map((deputado) => {
           const entry = getEntry(deputado)

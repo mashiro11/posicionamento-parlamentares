@@ -196,9 +196,14 @@ const AgregadoPorFornecedor = ({ lista }) => {
   )
 }
 
-/** Lista de gastos de uma categoria, item a item ou agregada por fornecedor. */
-const ListaGastos = ({ lista }) => {
-  const [agregar, setAgregar] = React.useState(false)
+/**
+ * Lista de gastos de uma categoria, agregada por fornecedor (padrão) ou item a item.
+ * A escolha fica com o componente pai (agregar/onAgregar), para valer ao trocar de categoria.
+ */
+const ListaGastos = ({ lista, agregar: agregarExterno, onAgregar }) => {
+  const [agregarLocal, setAgregarLocal] = React.useState(true)
+  const agregar = agregarExterno === undefined ? agregarLocal : agregarExterno
+  const setAgregar = onAgregar || setAgregarLocal
   return (
     <div>
       <label className="agregar-opcao">

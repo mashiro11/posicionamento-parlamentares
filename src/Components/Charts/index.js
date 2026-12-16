@@ -411,7 +411,8 @@ const ComposicaoGrupos = ({ grupos, total, onSelect, formatValue = (v) => v }) =
 }
 
 /**
- * Ranking dos grupos (estados ou partidos): uma linha por grupo, com a barra empilhada por
+ * Ranking dos grupos (estados ou partidos): uma linha por grupo, com o número de deputados
+ * do grupo (n, se informado), a barra empilhada por
  * categoria proporcional ao grupo de maior gasto, o valor e a participação no total.
  * Cada linha é um botão (onSelect) que leva ao grupo na lista.
  * grupos: [{ chave, rotulo, total, byCategory }]
@@ -426,9 +427,10 @@ const RankingGrupos = ({ grupos, total, onSelect, formatValue = (v) => v, compac
         return (
           <li key={g.chave}>
             <button type="button" className="ranking-linha" onClick={() => onSelect(g)}
-              title={[`${g.rotulo}: ${formatValue(g.total)} (${percentual.format(frac)} do total)`,
+              title={[`${g.rotulo}${g.n !== undefined ? ` (${g.n} ${g.n === 1 ? 'deputado' : 'deputados'})` : ''}: ${formatValue(g.total)} (${percentual.format(frac)} do total)`,
                 ...segs.map((s) => `  ${s.label}: ${formatValue(s.value)}`), 'Clique para ver o grupo na lista'].join('\n')}>
               <span className="ranking-nome">{g.rotulo}</span>
+              <span className="ranking-n">{g.n !== undefined && `${g.n} ${g.n === 1 ? 'deputado' : 'deputados'}`}</span>
               <span className="ranking-barra-area">
                 <span className="ranking-barra" style={{ width: `${max > 0 ? Math.max(0.5, 100 * g.total / max) : 0}%` }}>
                   {segs.map((s) => <span key={s.key} style={{ flexGrow: s.value, background: s.color }} />)}

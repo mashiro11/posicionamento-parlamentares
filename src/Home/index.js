@@ -1,17 +1,15 @@
 import React from 'react'
 import DeputadoListItem from '../Components/DeputadoListItem'
 import DeputadoDetalhe from '../Components/DeputadoDetalhe'
-import RepresentationBox from '../Components/RepresentationBox'
+import ComposicaoCamara from '../Components/ComposicaoCamara'
 import MesaDiretora from '../Components/MesaDiretora'
 import GroupDeputados from '../Components/GroupDeputados/GroupDeputados.js'
 import SaveDataButton from '../Components/SaveDataButton';
 import '../Components/Charts/charts.css'
-import { LegendaFixa } from '../Components/Charts'
+import '../layout.css'
 import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Components/Ordenacao'
 import ResumoGeral, { somarGastos } from '../Components/ResumoGeral'
 
-import Tabs from '@material-ui/core/Tabs'
-import Tab from '@material-ui/core/Tab'
 import Modal from '@material-ui/core/Modal'
 import Paper from '@material-ui/core/Paper'
 import Button from '@material-ui/core/Button'
@@ -43,6 +41,15 @@ const agrupar = (deputados, campo, nomeDoGrupo) =>
   }, [])
 
 const nomeDoEstado = (sigla) => { const e = estados.find(e => e.sigla === sigla); return e ? e.nome : sigla }
+
+// Botões de escolha única (agrupamento, ordem dos grupos): quebram linha em telas estreitas
+const Segmentado = ({ rotulo, opcoes, valor, onChange }) => (
+  <div className="segmentado" role="group" aria-label={rotulo}>
+    {opcoes.map((o, i) => (
+      <button type="button" key={o} className={i === valor ? 'ativo' : ''} aria-pressed={i === valor} onClick={() => onChange(i)}>{o}</button>
+    ))}
+  </div>
+)
 
 const dataCurta = (iso) => {
   const d = iso ? new Date(iso) : null
@@ -143,7 +150,8 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
     }
   })
 
-  const style = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-around' }
+  // Grade de cartões: quantas colunas couberem (1 no celular)
+  const style = {}
 
   const mostrarGrupos = (grupos, mostrarCota, tipo) => {
     const ordenados = ordenarGrupos(grupos)
@@ -151,12 +159,14 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
     const visiveis = pesquisando ? ordenados.filter(g => filtrarPorNome(g.list, busca).length > 0) : ordenados
     return (
       <div>
-        <RepresentationBox configList={ordenados}/>
-        <div className="fila-status" style={{ maxWidth: 980 }}>
-          Barra de cada grupo: como a soma dos gastos dos deputados na legislatura atual se divide entre
-          as categorias. O valor total do grupo aparece ao lado da barra.
+        <div className="lista-intro">
+          <ComposicaoCamara grupos={ordenados} tipo={tipo} onSelect={(title) => irParaGrupo(tipo, title)} />
+          <div className="nota">
+            Barra de cada grupo: como a soma dos gastos dos deputados na legislatura atual se divide entre
+            as categorias (o valor total aparece ao lado; a legenda das cores está em "Detalhes", no gasto total da Câmara).
+            Abaixo dela, a participação do grupo no gasto total.
+          </div>
         </div>
-        <LegendaFixa/>
         {pesquisando && visiveis.length === 0 && <div className="grupo-nenhum">Nenhum deputado encontrado.</div>}
         {visiveis.map((group, index) =>
           <GroupDeputados key={group.title} index={index} group={group} idGrupo={`${tipo}-${group.title}`}
@@ -180,7 +190,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
       case 1: return mostrarGrupos(gruposPorPartido, false, 'partido')
       default:
         return (
-          <div style={style}>
+          <div className="cartoes-grade">
             {pesquisando && encontrados.length === 0 && <div className="grupo-nenhum">Nenhum deputado encontrado.</div>}
             {ordenar(encontrados).map(deputado =>
               <DeputadoListItem key={deputado.id} deputado={deputado} entry={getEntry(deputado)} resumo={getResumo(deputado)}
@@ -200,54 +210,55 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
   })
 
   return(
-    <div>
-      <h2>Entre em contato com os Deputados de seu Estado e cobre um posicionamento!</h2>
-      <div>
-        <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/cota-parlamentar"}>
-          Detalhes sobre a cota parlamentar
-        </a>
-        <div>Valor mensal da <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/verba-de-gabinete"}>Verba de gabinete</a>: {formater.format(verbaDeGabinete.valorMaximo)}</div>
-      </div>
+    <div className="pagina">
+      <header className="pagina-cab">
+        <h1>Entre em contato com os Deputados de seu Estado e cobre um posicionamento!</h1>
+        <div className="pagina-links">
+          <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/cota-parlamentar"}>
+            Detalhes sobre a cota parlamentar
+          </a>
+          <span>
+            Valor mensal da <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/verba-de-gabinete"}>Verba de gabinete</a>:
+            {' '}<strong>{formater.format(verbaDeGabinete.valorMaximo)}</strong>
+          </span>
+        </div>
+      </header>
 
-      <MesaDiretora mesaDiretora={mesaDiretora}
-        onDeputadoEnter={() => () => {}}
-        onDeputadoExit={() => {}}
-        onDeputadoClick={(deputado) => () => onSelect(deputado)}/>
+      <section className="painel">
+        <MesaDiretora mesaDiretora={mesaDiretora}
+          onDeputadoEnter={() => () => {}}
+          onDeputadoExit={() => {}}
+          onDeputadoClick={(deputado) => () => onSelect(deputado)}/>
+      </section>
 
       {/* Andamento da fila de download */}
-      <div className="fila-status">
-        {fonteLista === 'carregando' && 'Carregando lista de deputados…'}
-        {fonteLista === 'arquivo' && <div>API indisponível: lista de deputados lida do arquivo salvo.</div>}
-        {fonteLista === 'estatico-sem-api' && <div>API da Câmara indisponível: lista de deputados lida dos dados publicados.</div>}
-        {dadosEstaticos && (
-          <div className="muted" style={{ marginBottom: 6 }}>
-            Totais pré-calculados em {dataCurta(dadosEstaticos.geradoEm)} (dados publicados junto com o site).
-            {' '}Ao abrir um deputado, os detalhes são lidos desses arquivos; lá é possível buscar a versão mais recente na API da Câmara.
-          </div>
-        )}
+      <section className="painel status-carga" aria-live="polite">
+        {fonteLista === 'carregando' && <div>Carregando lista de deputados…</div>}
+        {fonteLista === 'arquivo' && <div className="aviso-linha">API indisponível: lista de deputados lida do arquivo salvo.</div>}
+        {fonteLista === 'estatico-sem-api' && <div className="aviso-linha">API da Câmara indisponível: lista de deputados lida dos dados publicados.</div>}
         {deputados.length > 0 && (
           <>
-            <div>
-              Deputados com todas as legislaturas carregadas: {prontos} de {deputados.length}
-              {' '}(legislatura atual: {prontosAtual} de {deputados.length})
-              {erros > 0 && ` (${erros} com erro — abra o deputado para tentar novamente)`}
-            </div>
-            <LinearProgress variant="determinate" value={100 * prontos / deputados.length}/>
-            <div style={{ margin: '8px 0' }}>
+            <div className="status-linha">
+              <div className="status-texto">
+                <strong>{prontos} de {deputados.length}</strong> deputados com todas as legislaturas carregadas
+                {' '}(legislatura atual: {prontosAtual})
+                {erros > 0 && ` · ${erros} com erro — abra o deputado para tentar novamente`}
+              </div>
               {carregandoTodos ? (
-                <Button variant="outlined" color="primary" onClick={pausarCarregamento}>Pausar carregamento</Button>
+                <Button size="small" variant="outlined" color="primary" onClick={pausarCarregamento}>Pausar carregamento</Button>
               ) : prontos < deputados.length ? (
-                <Button variant="contained" color="primary" onClick={carregarTodos}>Carregar todos</Button>
+                <Button size="small" variant="contained" color="primary" onClick={carregarTodos}>Carregar todos</Button>
               ) : null}
             </div>
+            {prontos < deputados.length && <LinearProgress variant="determinate" value={100 * prontos / deputados.length}/>}
             {loadingDeputado && loadingEntry && (
-              <div>
+              <div className="status-detalhe">
                 {loaderStatus.currentKind === 'bulk' && filaAtual && filaAtual.paused ? 'Pausando após a página atual: ' : 'Baixando agora: '}
                 {loadingDeputado.nome} ({Math.floor(100 * (loadingEntry.progress || 0))}%)
                 {' — '}{loaderStatus.currentKind === 'priority' ? 'deputado aberto na tela (prioridade)' : `fila ${nomeDaFila(loaderStatus.currentQueue)}`}
               </div>
             )}
-            <div>
+            <div className="status-detalhe">
               {prontos === deputados.length
                 ? 'Todas as despesas foram carregadas.'
                 : !filaGeral.started
@@ -255,7 +266,12 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
                   : carregandoTodos
                     ? 'Baixando um deputado por vez, em ordem alfabética.'
                     : 'Carregamento geral pausado. "Carregar todos" retoma de onde parou.'}
-              {!dadosEstaticos && (
+              {dadosEstaticos ? (
+                <>
+                  {' '}Totais pré-calculados em {dataCurta(dadosEstaticos.geradoEm)} (dados publicados junto com o site).
+                  {' '}Ao abrir um deputado, os detalhes são lidos desses arquivos; lá é possível buscar a versão mais recente na API da Câmara.
+                </>
+              ) : (
                 <>
                   {' '}Para cada deputado são baixadas todas as legislaturas desde 2008 (começando pela atual), para o resumo do cartão.
                   {' '}Os downloads acontecem um de cada vez; se houver mais de uma fila ativa, a iniciada primeiro é atendida primeiro.
@@ -265,57 +281,50 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
             </div>
           </>
         )}
-      </div>
+      </section>
 
       {deputados.length > 0 && (
         <ResumoGeral deputados={deputados} getEntry={entryAtual}
           gruposPorEstado={gruposPorEstado} gruposPorPartido={gruposPorPartido} onIrParaGrupo={irParaGrupo} />
       )}
 
-      <Tabs value={groupBy} onChange={(e, v) => setGroupBy(v)} centered>
-        <Tab label='Estado'/>
-        <Tab label='Partido'/>
-        <Tab label='Todos'/>
-      </Tabs>
-      {groupBy !== 2 && (
-        <Tabs value={orderGroupsBy} onChange={(e, v) => setOrderGroupsBy(v)} centered>
-          <Tab label='Grupos A-Z'/>
-          <Tab label='Quantidade de Deputados'/>
-          <Tab label='Gasto do grupo'/>
-        </Tabs>
-      )}
+      {/* Controles da lista: agrupamento, ordem dos grupos, pesquisa e ordenação */}
+      <section className="painel controles" aria-label="Opções da lista de deputados">
+        <div className="controles-linha">
+          <span className="controles-rotulo">Agrupar por</span>
+          <Segmentado rotulo="Agrupar deputados por" opcoes={['Estado', 'Partido', 'Todos']} valor={groupBy} onChange={setGroupBy}/>
+          {groupBy !== 2 && (
+            <>
+              <span className="controles-rotulo">Ordem dos grupos</span>
+              <Segmentado rotulo="Ordem dos grupos" opcoes={['A-Z', 'Quantidade de deputados', 'Gasto do grupo']}
+                valor={orderGroupsBy} onChange={setOrderGroupsBy}/>
+            </>
+          )}
+        </div>
+        <div className="controles-linha">
+          <BuscaPorNome id="busca-geral" valor={busca} onChange={setBusca}
+            encontrados={pesquisando ? encontrados.length : undefined} total={deputados.length} />
+          <ControlesOrdenacao id="criterio" criterio={criterio} direcao={direcao} categorias={categorias}
+            onCriterio={setCriterio} onDirecao={setDirecao} />
+        </div>
+        {(groupBy !== 2 || (criterio !== 'nome' && prontosAtual < deputados.length)) && (
+          <div className="nota">
+            {groupBy !== 2 && 'Cada estado ou partido também tem a própria pesquisa e ordenação, logo abaixo da barra do grupo. '}
+            {criterio !== 'nome' && prontosAtual < deputados.length &&
+              'A ordenação usa os gastos da legislatura atual; deputados cuja legislatura atual ainda não foi baixada aparecem no fim de cada lista.'}
+          </div>
+        )}
+      </section>
 
-      <BuscaPorNome id="busca-geral" valor={busca} onChange={setBusca}
-        encontrados={pesquisando ? encontrados.length : undefined} total={deputados.length} />
-      <ControlesOrdenacao id="criterio" criterio={criterio} direcao={direcao} categorias={categorias}
-        onCriterio={setCriterio} onDirecao={setDirecao} />
-      {groupBy !== 2 && (
-        <div className="fila-status">Cada estado ou partido também tem a própria pesquisa e ordenação, logo abaixo da barra do grupo.</div>
-      )}
-      {criterio !== 'nome' && prontosAtual < deputados.length && (
-        <div className="fila-status">A ordenação usa os gastos da legislatura atual. Deputados cuja legislatura atual ainda não foi baixada aparecem no fim de cada lista.</div>
-      )}
-
-      <div>
-        <h3>Todos os deputados:</h3>
+      <section aria-label="Deputados">
+        <h2 className="secao-titulo">Todos os deputados</h2>
         {deputados.length > 0 && conteudo()}
-        <SaveDataButton getData={getSaveData}/>
-      </div>
+        <div className="rodape-acoes"><SaveDataButton getData={getSaveData}/></div>
+      </section>
 
       <Modal open={!!deputadoDetalhado} onClose={onDetailedClose}>
-        <Paper style={{
-                  position: 'absolute',
-                  top: '50%',
-                  left: '50%',
-                  transform: 'translate(-50%, -50%)',
-                  width: '90%',
-                  maxWidth: 1100,
-                  maxHeight: '90vh',
-                  overflowY: 'auto',
-                  padding: 16,
-                  boxSizing: 'border-box'
-                }}>
-          <div style={{ textAlign: 'right' }}><Button onClick={onDetailedClose}>Fechar</Button></div>
+        <Paper className="modal-detalhe">
+          <div className="modal-fechar"><Button size="small" variant="outlined" onClick={onDetailedClose}>Fechar</Button></div>
           {deputadoDetalhado && <DeputadoDetalhe deputado={deputadoDetalhado} getEntry={getEntry} getProjetos={getProjetos} exportacao={exportacao} prioritize={prioritize} atualizarDaApi={atualizarDaApi}/>}
         </Paper>
       </Modal>

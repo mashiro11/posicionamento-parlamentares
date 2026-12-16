@@ -1,16 +1,4 @@
-.container {
-  display: flex;
-  text-align: left;
-  margin: 5;
-}
-
-.retrato{
-  width: 80;
-  text-align: center;
-  border: none
-}
-
-.hoverable :hover {
-  background-color: #FFFFFF;
-  cursor: pointer
-}
+.retrato { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.retrato img { width: 56px; height: 56px; object-fit: cover; border-radius: 50%; background: #e6e5e0; }
+.retrato-nome { font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--ink, #1f2328); }
+.retrato-partido { font-size: 11px; color: var(--ink-2, #57606a); }

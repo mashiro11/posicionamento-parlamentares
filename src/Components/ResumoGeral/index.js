@@ -1,7 +1,7 @@
 import React from 'react'
 import Button from '@material-ui/core/Button'
 import ButtonGroup from '@material-ui/core/ButtonGroup'
-import { BarraGrupo, ComposicaoGrupos, RankingGrupos } from '../Charts'
+import { BarraGrupo, ComposicaoGrupos, RankingGrupos, LegendaFixa } from '../Charts'
 import { formater } from '../../utils'
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
@@ -42,6 +42,7 @@ const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, o
           sigla: g.title,
           rotulo: g.name ? `${g.title} — ${g.name}` : g.title,
           cor: g.color,
+          n: g.list.length, // deputados no grupo
           total: soma.total,
           byCategory: soma.byCategory,
           parcial: soma.carregados < g.list.length,
@@ -73,6 +74,10 @@ const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, o
 
       {aberto && (
         <div className="resumo-detalhes">
+          <div className="resumo-legenda">
+            <div className="resumo-legenda-titulo">Tipos de gasto (cores usadas em todos os gráficos)</div>
+            <LegendaFixa/>
+          </div>
           <div className="resumo-detalhes-cab">
             <span>Gasto total por</span>
             <ButtonGroup size="small">

@@ -29,10 +29,11 @@ const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) =>
   const participou = resumo && resumo.participou && resumo.participou.length ? resumo.participou : (resumo ? resumo.legs : [])
 
   return (
-    <Button onClick={() => onSelect && onSelect(deputado)} style={{ padding: 0, alignItems: 'stretch', textTransform: 'none' }}>
+    <Button onClick={() => onSelect && onSelect(deputado)} className="cartao-botao"
+      style={{ padding: 0, alignItems: 'stretch', textTransform: 'none', width: '100%', height: '100%', minWidth: 0 }}>
       <div className="cartao">
         <div className="cartao-info">
-          <img src={deputado.urlFoto} alt={deputado.nome} />
+          <img src={deputado.urlFoto} alt="" loading="lazy" />
           <div className="cartao-nome">{deputado.nome}</div>
           <div className="cartao-partido">{deputado.siglaPartido} - {deputado.siglaUf}</div>
 
@@ -74,11 +75,16 @@ const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) =>
         </div>
 
         <div className="cartao-faixa">
+          {/* Quantidade no topo; a lista rola dentro do cartão quando passa da altura máxima */}
           <div className="cartao-faixa-titulo">
-            Legislaturas{resumo && !resumo.historicoConhecido ? '…' : ` (${participou.length})`}
+            {resumo && !resumo.historicoConhecido
+              ? 'Legislaturas…'
+              : participou.length === 1 ? 'Participou de 1 legislatura' : `Participou de ${participou.length} legislaturas`}
           </div>
-          <FaixaLegislaturas legs={participou} atual={deputado.idLegislatura}
-            formatValue={formater.format} compactValue={compact.format} />
+          <div className="cartao-faixa-rolagem">
+            <FaixaLegislaturas legs={participou} atual={deputado.idLegislatura}
+              formatValue={formater.format} compactValue={compact.format} />
+          </div>
         </div>
       </div>
     </Button>

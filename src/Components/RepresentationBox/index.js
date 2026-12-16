@@ -13,9 +13,11 @@ const RepresentationBox = ({configList}) => {
     const boxHeight = elementHeight * (createdList.length / columns + 1); 
     const lines = boxHeight / elementHeight //15 linhas
     return(
-        <div>
-            <div>Composição atual da Câmara dos Deputados</div>
-            <svg width={boxWidth} height={boxHeight} style={{border: '2px solid black'}} xmlns="http://www.w3.org/2000/svg">
+        <div className="composicao">
+            <div className="composicao-titulo">Composição atual da Câmara dos Deputados</div>
+            {/* largura acompanha a tela (até 500px), mantendo a proporção */}
+            <svg viewBox={`0 0 ${boxWidth} ${Math.ceil(boxHeight)}`} className="composicao-camara" preserveAspectRatio="xMidYMin meet"
+              role="img" aria-label="Composição atual da Câmara dos Deputados" xmlns="http://www.w3.org/2000/svg">
                 {createdList.map((value, index) =>
                     <rect key={index} x={(elementWidth* (index % columns))} y={elementHeight*( Math.floor(index / columns))} width={elementWidth} height={elementHeight} fill={value.color}>
                         {value.title && <title>{value.title}: {configList.find(c => c.title === value.title).list.length}</title>}

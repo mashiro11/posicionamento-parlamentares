@@ -38,7 +38,8 @@ const Despesas = ({ entry, uf, onRetry, periodoLegislatura }) => {
   const [periodoIdx, setPeriodoIdx] = React.useState(0)
   const [ano, setAno] = React.useState(null)
   const [mes, setMes] = React.useState(null)
-  const [categoria, setCategoria] = React.useState(null)
+  const [categoria, setCategoria] = React.useState(null) // escolhida pelo usuário (null = a de maior gasto)
+  const [agregarPorFornecedor, setAgregarPorFornecedor] = React.useState(true) // padrão: agrupado por fornecedor
   const periodo = PERIODOS[periodoIdx]
 
   const despesas = React.useMemo(() => (entry ? entry.despesas : []), [entry])
@@ -101,11 +102,16 @@ const Despesas = ({ entry, uf, onRetry, periodoLegislatura }) => {
     return Array.from(map.values()).sort((a, b) => b.value - a.value)
   }, [filtradas, cores])
 
+  // Sempre há uma categoria listada: a escolhida (se existir no período) ou a do topo do gráfico
+  const categoriaAtiva = categoria && categorias.some((c) => c.key === categoria)
+    ? categoria
+    : (categorias[0] ? categorias[0].key : null)
+
   const lista = React.useMemo(
-    () => (categoria ? filtradas.filter((d) => d.tipoDespesa === categoria) : [])
+    () => (categoriaAtiva ? filtradas.filter((d) => d.tipoDespesa === categoriaAtiva) : [])
       .slice()
       .sort((a, b) => (dataValor(b) > dataValor(a) ? 1 : dataValor(b) < dataValor(a) ? -1 : 0)),
-    [filtradas, categoria]
+    [filtradas, categoriaAtiva]
   )
 
 
@@ -218,22 +224,23 @@ const Despesas = ({ entry, uf, onRetry, periodoLegislatura }) => {
               </div>
             )}
           </div>
-          {creditos.length > 0 && !categoria && (
+          {/* nota geral dos créditos, se a categoria listada não tiver a sua própria nota */}
+          {creditos.length > 0 && !lista.some((d) => d.valorLiquido < 0) && (
             <NotaValoresNegativos quantidade={creditos.length} total={sum(creditos)} />
           )}
           {filtradas.some((d) => d.sinalCorrigido) && (
             <NotaSinalCorrigido quantidade={filtradas.filter((d) => d.sinalCorrigido).length} />
           )}
 
-          <h4>Gastos por categoria <span className="muted">(clique em uma categoria para ver os gastos)</span></h4>
+          <h4>Gastos por categoria <span className="muted">(clique em uma categoria para ver os gastos dela)</span></h4>
           {categorias.length === 0
             ? <p className="muted">Nenhum gasto neste período.</p>
-            : <HorizontalBarChart items={categorias} selectedKey={categoria} onSelect={setCategoria}
+            : <HorizontalBarChart items={categorias} selectedKey={categoriaAtiva} onSelect={(k) => { if (k) setCategoria(k) }}
                 formatValue={formater.format} ariaLabel="Gastos por categoria" />}
 
-          {categoria && (
+          {categoriaAtiva && (
             <div>
-              <h4>{categoria} — {tituloPeriodo}</h4>
+              <h4>{categoriaAtiva} — {tituloPeriodo}</h4>
               {lista.length === 0 ? (
                 <p className="muted">Nenhum gasto desta categoria no período selecionado.</p>
               ) : (
@@ -248,7 +255,8 @@ const Despesas = ({ entry, uf, onRetry, periodoLegislatura }) => {
                       total={sum(lista.filter((d) => d.valorLiquido < 0))} />
                   )}
                   {/* Item a item ou agregado por fornecedor (com ordenações) */}
-                  <ListaGastos key={`${categoria}-${periodo}-${ano}-${mes}`} lista={lista} />
+                  <ListaGastos key={`${categoriaAtiva}-${periodo}-${ano}-${mes}`} lista={lista}
+                    agregar={agregarPorFornecedor} onAgregar={setAgregarPorFornecedor} />
                 </>
               )}
             </div>
