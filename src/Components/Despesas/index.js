@@ -34,8 +34,12 @@ const NotaSinalCorrigido = ({ quantidade }) => (
   </div>
 )
 
-const Despesas = ({ entry, uf, onRetry, periodoLegislatura }) => {
-  const [periodoIdx, setPeriodoIdx] = React.useState(0)
+const Despesas = ({ entry, uf, onRetry, periodoLegislatura, periodoIdx: periodoExterno, onPeriodo }) => {
+  // A visualização (todo o período / por ano / por mês) pode vir do componente pai, para
+  // continuar a mesma ao trocar de legislatura
+  const [periodoLocal, setPeriodoLocal] = React.useState(0)
+  const periodoIdx = periodoExterno === undefined ? periodoLocal : periodoExterno
+  const setPeriodoIdx = onPeriodo || setPeriodoLocal
   const [ano, setAno] = React.useState(null)
   const [mes, setMes] = React.useState(null)
   const [categoria, setCategoria] = React.useState(null) // escolhida pelo usuário (null = a de maior gasto)

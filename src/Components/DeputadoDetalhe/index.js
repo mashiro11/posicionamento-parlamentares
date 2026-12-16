@@ -108,6 +108,8 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
   const [aba, setAba] = React.useState(0) // 0: gastos, 1: projetos
   const atual = deputado.idLegislatura || legislaturaAtual()
   const [legislatura, setLegislatura] = React.useState(atual)
+  // Visualização dos gastos (0: todo o período, 1: por ano, 2: por mês), mantida ao trocar de legislatura
+  const [periodoIdx, setPeriodoIdx] = React.useState(0)
   // Histórico consultado agora na API (null = aguardando; false = a consulta falhou)
   const [historicoApi, setHistoricoApi] = React.useState(null)
   const [detalhes, setDetalhes] = React.useState(null)
@@ -187,6 +189,8 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
             uf={deputado.siglaUf}
             periodoLegislatura={`${leg.id}ª (${leg.inicio}–${leg.fim})`}
             onRetry={() => prioritize(deputado, legislatura)}
+            periodoIdx={periodoIdx}
+            onPeriodo={setPeriodoIdx}
           />
         </>
       ) : (
