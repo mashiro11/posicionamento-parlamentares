@@ -10,6 +10,8 @@
 #   assessores são lidos de novo do arquivo diário da Câmara) e publica. Leva poucos minutos e
 #   não espera a atualização de dados em andamento. Se um push chegar durante uma publicação,
 #   a publicação antiga é cancelada e a nova segue.
+# - "deploy": envia ao GitHub Pages o site montado em "publicar" (job separado, como o
+#   deploy-pages exige).
 #
 # Os dados NÃO são guardados no git: ficam no cache do GitHub Actions entre as execuções
 # (e, se o cache tiver expirado, são lidos do próprio site publicado).
@@ -115,11 +117,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
-      group: pages
+      group: pages-build
       cancel-in-progress: true
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # Sempre a main atual: uma atualização de dados que começou antes de um push não
       # republica o código antigo
@@ -195,6 +194,19 @@ jobs:
         with:
           path: build
 
+  # O deploy precisa ficar em outro job: o deploy-pages só encontra o artefato "github-pages"
+  # depois que o job que o enviou terminou ("Found 0 artifact(s)" se estiver no mesmo job).
+  deploy:
+    needs: publicar
+    if: ${{ !cancelled() && needs.publicar.result == 'success' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Publicar
         id: deployment
         uses: actions/deploy-pages@v4
