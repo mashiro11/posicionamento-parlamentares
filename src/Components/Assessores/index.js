@@ -52,7 +52,7 @@ const Assessores = ({ deputado }) => {
     return (
       <div className="assessores">
         <strong>Assessores (secretários parlamentares):</strong>{' '}
-        <span className="muted">informação indisponível no momento (os dados ainda não foram publicados).</span>
+        <span className="muted">informação indisponível no momento. Os dados de assessores são gerados pela Action do GitHub (ou localmente com <code>npm run assessores</code>) e não foram encontrados nem neste site nem no site publicado.</span>
       </div>
     )
   }

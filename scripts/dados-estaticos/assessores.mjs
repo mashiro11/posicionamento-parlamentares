@@ -85,3 +85,27 @@ export async function gerarAssessores({ baixar, anterior, saida, agora, log = co
   log(`Assessores: ${total} secretários parlamentares de ${porDeputado.size} deputados.`)
   return { atualizado: true, total, deputados: porDeputado.size }
 }
+
+// Uso direto (para testar localmente, sem rodar o gerador inteiro):
+//   node scripts/dados-estaticos/assessores.mjs --saida public/dados
+//   (ou: npm run assessores)
+const executadoDireto = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())
+if (executadoDireto) {
+  const fs = await import('fs')
+  const path = await import('path')
+  const i = process.argv.indexOf('--saida')
+  const pasta = path.resolve(i > 0 ? process.argv[i + 1] : 'public/dados')
+  const { default: axios } = await import('axios')
+  const saida = {
+    gravar(rel, conteudo) {
+      const destino = path.join(pasta, rel)
+      fs.mkdirSync(path.dirname(destino), { recursive: true })
+      fs.writeFileSync(destino, Buffer.isBuffer(conteudo) ? conteudo : JSON.stringify(conteudo))
+    },
+  }
+  const anterior = { bytes: async (rel) => fs.promises.readFile(path.join(pasta, rel)) }
+  const baixar = async (url) => (await axios.get(url, { timeout: 180000, headers: { Accept: 'application/json' } })).data
+  const r = await gerarAssessores({ baixar, anterior, saida, agora: new Date().toISOString() })
+  console.log(`Gravado em ${path.join(pasta, 'assessores')}`, r)
+  if (!r.atualizado && !r.mantidosDe) process.exitCode = 1
+}
