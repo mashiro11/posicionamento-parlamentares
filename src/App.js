@@ -4,7 +4,7 @@ import Home from './Home'
 import { request } from './request.js'
 import posicionamento from './posicionamento.json'
 import DeputadosContex from './Contexts/DeputadosData/index.js';
-import DespesasLoader, { keyOf, histKeyOf, projKeyOf, FILA_GERAL } from './services/despesasLoader.js'
+import DespesasLoader, { keyOf, histKeyOf, projKeyOf } from './services/despesasLoader.js'
 import { resumirProjetos } from './projetos.js'
 import { montarArquivoExportacao } from './exportacao/mongodb.js'
 import { legislaturaAtual, getLegislatura, PRIMEIRA_LEGISLATURA_COM_DESPESAS } from './legislaturas.js'
@@ -102,9 +102,6 @@ const App = () => {
     loader.startQueue(nome, lista.map(d => ({ id: d.id, idLegislatura: d.idLegislatura || legislaturaAtual() })))
   }, [loader])
   const pausarFila = React.useCallback((nome) => loader.pauseQueue(nome), [loader])
-
-  const carregarTodos = React.useCallback(() => carregarFila(FILA_GERAL, deputados), [carregarFila, deputados])
-  const pausarCarregamento = React.useCallback(() => pausarFila(FILA_GERAL), [pausarFila])
 
   // 3. Mesa diretora e partidos
   React.useEffect(() => {
@@ -249,10 +246,6 @@ const App = () => {
     [loader]
   )
 
-  const loadingDeputado = loaderStatus.currentKey && despesasStore[loaderStatus.currentKey]
-    ? deputados.find(d => d.id === despesasStore[loaderStatus.currentKey].id)
-    : null
-
   return (
     <div className="App">
       <DeputadosContex.Provider value={deputados}>
@@ -269,11 +262,7 @@ const App = () => {
           getHistorico={getHistorico}
           exportacao={{ preparar: prepararExportacao, estado: estadoExportacao, gerar: gerarExportacao }}
           prioritize={prioritize}
-          loadingDeputado={loadingDeputado}
-          loadingEntry={loaderStatus.currentKey ? despesasStore[loaderStatus.currentKey] : null}
           loaderStatus={loaderStatus}
-          carregarTodos={carregarTodos}
-          pausarCarregamento={pausarCarregamento}
           carregarFila={carregarFila}
           pausarFila={pausarFila}
         />

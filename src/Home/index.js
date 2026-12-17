@@ -9,12 +9,12 @@ import '../Components/Charts/charts.css'
 import '../layout.css'
 import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Components/Ordenacao'
 import ResumoGeral, { somarGastos } from '../Components/ResumoGeral'
+import SalarioDeputado from '../Components/SalarioDeputado'
 import { membroDaMesa } from '../mesaDiretora.js'
 
 import Modal from '@material-ui/core/Modal'
 import Paper from '@material-ui/core/Paper'
 import Button from '@material-ui/core/Button'
-import LinearProgress from '@material-ui/core/LinearProgress'
 
 import { estados, tiposDespesas, verbaDeGabinete } from '../auxData.js'
 import { formater, ordenarDeputados, temTotais } from '../utils.js'
@@ -57,8 +57,8 @@ const dataCurta = (iso) => {
   return d && !isNaN(d) ? d.toLocaleDateString('pt-BR') : '?'
 }
 
-const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDiretora, getEntry, getResumo, getProjetos, getHistorico, exportacao, prioritize, loadingDeputado, loadingEntry,
-               loaderStatus, carregarTodos, pausarCarregamento, carregarFila, pausarFila}) => {
+const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDiretora, getEntry, getResumo, getProjetos, getHistorico, exportacao, prioritize,
+               loaderStatus, carregarFila, pausarFila}) => {
   const [groupBy, setGroupBy] = React.useState(0)           // 0: Estado, 1: Partido, 2: Todos
   const [orderGroupsBy, setOrderGroupsBy] = React.useState(0) // 0: A-Z, 1: Quantidade, 2: Gasto do grupo
   const [criterio, setCriterio] = React.useState('nome')   // 'nome' | 'total' | categoria
@@ -81,21 +81,11 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
   const entryAtual = React.useCallback((d) => getEntry(d), [getEntry])
 
   const filaAtiva = (fila) => !!(fila && fila.started && !fila.paused && fila.pending > 0)
-  const filaGeral = loaderStatus.queues.todos || {}
-  const carregandoTodos = filaAtiva(filaGeral)
-  const filaAtual = loaderStatus.currentQueue ? loaderStatus.queues[loaderStatus.currentQueue] : null
   // Deputados que estão numa fila em andamento (ou com prioridade): "Na fila" x "Na fila (pausado)"
   const emFilaAtiva = React.useMemo(() => new Set(loaderStatus.runningKeys), [loaderStatus.runningKeys])
-  const nomeDaFila = (nome) => {
-    if (!nome || nome === 'todos') return 'geral'
-    const [tipo, valor] = nome.split(':')
-    return tipo === 'estado' ? nomeDoEstado(valor) : valor
-  }
 
-  // "Pronto" = todas as legislaturas do deputado carregadas; a ordenação usa a legislatura atual
-  const prontos = deputados.filter(d => getResumo(d).concluido).length
+  // Deputados com os gastos da legislatura atual conhecidos (a ordenação usa a legislatura atual)
   const prontosAtual = deputados.filter(d => temTotais(getEntry(d))).length
-  const erros = deputados.filter(d => { const e = getEntry(d); return e && e.status === 'error' }).length
 
   // Categorias disponíveis para ordenação (as que aparecem nos dados já baixados)
   const categorias = React.useMemo(() => {
@@ -219,6 +209,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
             Valor mensal da <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/verba-de-gabinete"}>Verba de gabinete</a>:
             {' '}<strong>{formater.format(verbaDeGabinete.valorMaximo)}</strong>
           </span>
+          {dadosEstaticos && <span>Gastos da cota pré-calculados em {dataCurta(dadosEstaticos.geradoEm)}</span>}
         </div>
       </header>
 
@@ -229,59 +220,14 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
           onDeputadoClick={(deputado) => () => onSelect(deputado)}/>
       </section>
 
-      {/* Andamento da fila de download */}
-      <section className="painel status-carga" aria-live="polite">
-        {fonteLista === 'carregando' && <div>Carregando lista de deputados…</div>}
-        {fonteLista === 'arquivo' && <div className="aviso-linha">API indisponível: lista de deputados lida do arquivo salvo.</div>}
-        {fonteLista === 'estatico-sem-api' && <div className="aviso-linha">API da Câmara indisponível: lista de deputados lida dos dados publicados.</div>}
-        {deputados.length > 0 && (
-          <>
-            <div className="status-linha">
-              <div className="status-texto">
-                <strong>{prontos} de {deputados.length}</strong> deputados com todas as legislaturas carregadas
-                {' '}(legislatura atual: {prontosAtual})
-                {erros > 0 && ` · ${erros} com erro — abra o deputado para tentar novamente`}
-              </div>
-              {carregandoTodos ? (
-                <Button size="small" variant="outlined" color="primary" onClick={pausarCarregamento}>Pausar carregamento</Button>
-              ) : prontos < deputados.length ? (
-                <Button size="small" variant="contained" color="primary" onClick={carregarTodos}>Carregar todos</Button>
-              ) : null}
-            </div>
-            {prontos < deputados.length && <LinearProgress variant="determinate" value={100 * prontos / deputados.length}/>}
-            {loadingDeputado && loadingEntry && (
-              <div className="status-detalhe">
-                {loaderStatus.currentKind === 'bulk' && filaAtual && filaAtual.paused ? 'Pausando após a página atual: ' : 'Baixando agora: '}
-                {loadingDeputado.nome} ({Math.floor(100 * (loadingEntry.progress || 0))}%)
-                {' — '}{loaderStatus.currentKind === 'priority' ? 'deputado aberto na tela (prioridade)' : `fila ${nomeDaFila(loaderStatus.currentQueue)}`}
-              </div>
-            )}
-            <div className="status-detalhe">
-              {prontos === deputados.length
-                ? 'Todas as despesas foram carregadas.'
-                : !filaGeral.started
-                  ? 'As despesas não são baixadas automaticamente. Use "Carregar todos" para baixar todos os deputados, ou o botão de cada estado/partido para baixar só aquele grupo.'
-                  : carregandoTodos
-                    ? 'Baixando um deputado por vez, em ordem alfabética.'
-                    : 'Carregamento geral pausado. "Carregar todos" retoma de onde parou.'}
-              {dadosEstaticos ? (
-                <>
-                  {' '}Totais pré-calculados em {dataCurta(dadosEstaticos.geradoEm)} (dados publicados junto com o site).
-                  {' '}Ao abrir um deputado, os detalhes são lidos desses arquivos; lá é possível buscar a versão mais recente na API da Câmara.
-                </>
-              ) : (
-                <>
-                  {' '}Para cada deputado são baixadas todas as legislaturas desde 2008 (começando pela atual), para o resumo do cartão.
-                  {' '}Os downloads acontecem um de cada vez; se houver mais de uma fila ativa, a iniciada primeiro é atendida primeiro.
-                  {' '}Ao abrir um deputado, as despesas dele são baixadas na hora, passando na frente de qualquer fila.
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </section>
+      {/* Avisos sobre a origem da lista de deputados */}
+      {fonteLista === 'carregando' && <div className="nota">Carregando lista de deputados…</div>}
+      {fonteLista === 'arquivo' && <div className="aviso-linha">API indisponível: lista de deputados lida do arquivo salvo.</div>}
+      {fonteLista === 'estatico-sem-api' && <div className="aviso-linha">API da Câmara indisponível: lista de deputados lida dos dados publicados.</div>}
 
-      {/* Composição da Câmara: por partido quando a lista está agrupada por partido; senão, por estado */}
+      {/* Salário (subsídio) de um deputado federal */}
+      <SalarioDeputado />
+
       {deputados.length > 0 && (
         <section className="lista-intro" aria-label="Composição atual da Câmara">
           <ComposicaoCamara grupos={groupBy === 1 ? gruposPorPartido : gruposPorEstado}
