@@ -1,8 +1,15 @@
 # Publica o app no GitHub Pages junto com os dados estáticos (pasta /dados).
 #
-# - Todo dia (agendado) ou pelo botão "Run workflow": consulta a API da Câmara só o que
-#   pode ter mudado (legislatura atual e projetos em tramitação) e reaproveita o resto.
-# - A cada push na main: republica o app com os dados da execução anterior, sem consultar a API.
+# Dois jobs, para que uma atualização longa dos dados não segure a publicação do código:
+#
+# - "dados" (agendado todo dia, ou pelo botão "Run workflow" com modo atualizar): consulta a
+#   API da Câmara (pode levar horas) e guarda o resultado no cache do GitHub Actions. Só uma
+#   atualização de dados roda por vez.
+# - "publicar" (todo push na main, e depois de cada atualização de dados): faz o build do
+#   código MAIS RECENTE da main, junta os dados mais recentes do cache (reaproveitando-os; os
+#   assessores são lidos de novo do arquivo diário da Câmara) e publica. Leva poucos minutos e
+#   não espera a atualização de dados em andamento. Se um push chegar durante uma publicação,
+#   a publicação antiga é cancelada e a nova segue.
 #
 # Os dados NÃO são guardados no git: ficam no cache do GitHub Actions entre as execuções
 # (e, se o cache tiver expirado, são lidos do próprio site publicado).
@@ -33,17 +40,92 @@ permissions:
   pages: write
   id-token: write
 
-# Uma publicação por vez; a que está rodando não é cancelada
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
-  build:
+  # -------------------------------------------------------------------------------------
+  # Atualização dos dados (longa): só no agendamento ou no botão com modo "atualizar"
+  # -------------------------------------------------------------------------------------
+  dados:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.modo != 'reaproveitar')
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    concurrency:
+      group: dados-camara
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 16
+          cache: npm
+
+      # O gerador só precisa do axios (os módulos do app são carregados direto de src/)
+      - name: Instalar dependências
+        run: |
+          npm ci --no-audit --no-fund \
+            || npm install --no-audit --no-fund \
+            || npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Configurar o GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Restaurar os dados da execução anterior
+        uses: actions/cache/restore@v4
+        with:
+          path: _dados
+          key: dados-${{ github.run_id }}
+          restore-keys: dados-
+
+      - name: Consultar a API da Câmara e gerar os dados
+        env:
+          LIMITE: ${{ inputs.limite_minutos || '300' }}
+          SITE: ${{ steps.pages.outputs.base_url }}
+        run: |
+          node scripts/dados-estaticos/gerar.mjs \
+            --saida _dados_novos \
+            --anterior _dados \
+            --anterior-url "$SITE/dados" \
+            --modo atualizar \
+            --limite-minutos "$LIMITE"
+          if [ -f _dados_novos/indice.json ]; then
+            rm -rf _dados
+            mv _dados_novos _dados
+            du -sh _dados
+          else
+            echo "Nenhum dado gerado; o cache anterior continua valendo."
+          fi
+
+      - name: Guardar os dados para a publicação
+        if: hashFiles('_dados/indice.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: _dados
+          key: dados-${{ github.run_id }}
+
+  # -------------------------------------------------------------------------------------
+  # Publicação (rápida): código mais recente da main + dados mais recentes do cache
+  # -------------------------------------------------------------------------------------
+  publicar:
+    needs: dados
+    # roda no push (o job "dados" é pulado) e depois da atualização de dados, mesmo se ela falhar
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Sempre a main atual: uma atualização de dados que começou antes de um push não
+      # republica o código antigo
+      - uses: actions/checkout@v4
+        with:
+          ref: main
 
       # Node 16: o react-scripts 4 não funciona com Node 17+ sem --openssl-legacy-provider
       - uses: actions/setup-node@v4
@@ -71,25 +153,23 @@ jobs:
           CI: false # avisos do ESLint não devem interromper o build
           GENERATE_SOURCEMAP: false
 
-      - name: Restaurar os dados da execução anterior
+      # Os dados mais recentes: os desta execução (se houve atualização) ou os da última
+      - name: Restaurar os dados mais recentes
         uses: actions/cache/restore@v4
         with:
           path: _dados
           key: dados-${{ github.run_id }}
           restore-keys: dados-
 
-      - name: Gerar os dados estáticos
+      - name: Montar os dados do site
         env:
-          MODO: ${{ github.event_name == 'push' && 'reaproveitar' || inputs.modo || 'atualizar' }}
-          LIMITE: ${{ inputs.limite_minutos || '300' }}
           SITE: ${{ steps.pages.outputs.base_url }}
         run: |
           node scripts/dados-estaticos/gerar.mjs \
             --saida _dados_novos \
             --anterior _dados \
             --anterior-url "$SITE/dados" \
-            --modo "$MODO" \
-            --limite-minutos "$LIMITE"
+            --modo reaproveitar
 
       - name: Incluir os dados no site
         id: dados
@@ -104,24 +184,17 @@ jobs:
             echo "Sem dados estáticos: o app usará a API da Câmara."
           fi
 
-      - name: Guardar os dados para a próxima execução
+      - name: Guardar os dados (com os assessores do dia)
         if: steps.dados.outputs.publicar == 'true'
         uses: actions/cache/save@v4
         with:
           path: _dados
-          key: dados-${{ github.run_id }}
+          key: dados-pub-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - name: Publicar
         id: deployment
         uses: actions/deploy-pages@v4
