@@ -1,4 +1,5 @@
 import React from 'react'
+import Assessores from '../Assessores'
 import Tabs from '@material-ui/core/Tabs'
 import Tab from '@material-ui/core/Tab'
 import Despesas from '../Despesas'
@@ -186,6 +187,8 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
       </div>
 
       {membroMesa && <CargoNaMesa membro={membroMesa} />}
+
+      <Assessores deputado={deputado} />
 
       <Tabs value={aba} onChange={(e, v) => setAba(v)} indicatorColor="primary" style={{ marginTop: 12, borderBottom: '1px solid #e5e7eb' }}>
         <Tab label="Gastos" />

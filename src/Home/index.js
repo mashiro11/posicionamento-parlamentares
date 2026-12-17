@@ -10,14 +10,15 @@ import '../layout.css'
 import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Components/Ordenacao'
 import ResumoGeral, { somarGastos } from '../Components/ResumoGeral'
 import SalarioDeputado from '../Components/SalarioDeputado'
+import VerbaGabinete from '../Components/VerbaGabinete'
 import { membroDaMesa } from '../mesaDiretora.js'
 
 import Modal from '@material-ui/core/Modal'
 import Paper from '@material-ui/core/Paper'
 import Button from '@material-ui/core/Button'
 
-import { estados, tiposDespesas, verbaDeGabinete } from '../auxData.js'
-import { formater, ordenarDeputados, temTotais } from '../utils.js'
+import { estados, tiposDespesas } from '../auxData.js'
+import { ordenarDeputados, temTotais } from '../utils.js'
 
 const groupColors = ["#72cb26", "#345718", "#e68d8d", "#7d1e1e","#d6ab4d",
                 "#694e10", "#c1c920", "#7d8226", "#638224", "#97bd4c",
@@ -201,16 +202,6 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
     <div className="pagina">
       <header className="pagina-cab">
         <h1>Entre em contato com os Deputados de seu Estado e cobre um posicionamento!</h1>
-        <div className="pagina-links">
-          <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/cota-parlamentar"}>
-            Detalhes sobre a cota parlamentar
-          </a>
-          <span>
-            Valor mensal da <a href={"https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/verba-de-gabinete"}>Verba de gabinete</a>:
-            {' '}<strong>{formater.format(verbaDeGabinete.valorMaximo)}</strong>
-          </span>
-          {dadosEstaticos && <span>Gastos da cota pré-calculados em {dataCurta(dadosEstaticos.geradoEm)}</span>}
-        </div>
       </header>
 
       <section className="painel">
@@ -227,6 +218,7 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
 
       {/* Salário (subsídio) de um deputado federal */}
       <SalarioDeputado />
+      <VerbaGabinete />
 
       {deputados.length > 0 && (
         <section className="lista-intro" aria-label="Composição atual da Câmara">
@@ -238,7 +230,8 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
 
       {deputados.length > 0 && (
         <ResumoGeral deputados={deputados} getEntry={entryAtual}
-          gruposPorEstado={gruposPorEstado} gruposPorPartido={gruposPorPartido} onIrParaGrupo={irParaGrupo} />
+          gruposPorEstado={gruposPorEstado} gruposPorPartido={gruposPorPartido} onIrParaGrupo={irParaGrupo}
+          geradoEm={dadosEstaticos ? dataCurta(dadosEstaticos.geradoEm) : null} />
       )}
 
       {/* Controles da lista: agrupamento, ordem dos grupos, pesquisa e ordenação */}

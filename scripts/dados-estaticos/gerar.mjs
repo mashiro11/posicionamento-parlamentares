@@ -22,6 +22,8 @@
  *   1. gastos de todos os deputados (até 60% do tempo): legislatura atual e legislaturas
  *      antigas ainda sem arquivo — assim os gastos de todos ficam em dia a cada execução;
  *   2. projetos, com o tempo restante, começando pelos atualizados há mais tempo.
+ * Em todos os modos, os assessores (secretários parlamentares) de cada deputado são lidos do
+ * arquivo diário de funcionários dos Dados Abertos (ver assessores.mjs); se falhar, ficam os anteriores.
  * Se a API falhar para vários deputados seguidos (fora do ar), a etapa para de consultá-la
  * e os demais mantêm os dados anteriores. Nada já publicado é apagado por uma falha, e uma
  * resposta com bem menos despesas do que a versão anterior é descartada como suspeita.
@@ -37,6 +39,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import axios from 'axios'
+import { gerarAssessores } from './assessores.mjs'
 
 const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -531,7 +534,12 @@ async function main() {
     void r2
   }
 
-  // 3. Índice (na ordem da lista: alfabética) e metadados
+  // 3. Assessores de cada deputado (arquivo diário de funcionários; rápido, em todos os modos)
+  const baixarJson = comRetentativas(async (url) => (await axios.get(url, { timeout: 180000, headers: { Accept: 'application/json' } })).data, 3)
+  const assessores = await gerarAssessores({ baixar: baixarJson, anterior, saida, agora })
+  if (!assessores.atualizado) erros.push(`assessores: ${assessores.motivo}`)
+
+  // 4. Índice (na ordem da lista: alfabética) e metadados
   const indice = {
     formato: FORMATO_ESTATICO,
     versao: VERSAO_ESTATICO,
@@ -550,6 +558,7 @@ async function main() {
     duracaoMinutos: Math.round((Date.now() - inicio) / 600) / 100,
     deputados: indice.deputados.length,
     ...contagem,
+    assessores,
     erros: erros.slice(0, 200),
     arquivos: saida.arquivos + 1,
     bytes: saida.bytes,

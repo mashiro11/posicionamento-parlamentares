@@ -230,34 +230,35 @@ const tiposDespesas = [
     "descricao": ""
   }
 ]
+// Limites mensais da CEAP por estado, recompostos pelo Ato da Mesa nº 244, de 20/02/2026 (IPCA de fev/2023 a dez/2025)
 const cotaMensal = {
-  AC: 50426.26,
-  DF: 36582.46,
-  MT: 45221.83,
-  RJ: 41553.77,
-  SE: 45933.06,
-  AL: 46737.90,
-  ES: 43217.71,
-  PA: 48021.25,
-  RN: 48525.79,
-  SP: 42837.33,
-  AM: 49363.92,
-  GO: 41300.86,
-  PB: 47826.36,
-  RO: 49466.29,
-  TO: 45297.41,
-  AP: 49168.58,
-  MA: 47945.49,
-  PE: 47470.60,
-  RR: 51406.33,
-  BA: 44804.65,
-  MG: 41886.51,
-  PI: 46765.57,
-  RS: 46669.70,
-  CE: 48245.57,
-  MS: 46336.64,
-  PR: 44665.66,
-  SC: 45671.58
+  AC: 57359.87,
+  DF: 41612.55,
+  MT: 51439.83,
+  RJ: 47267.41,
+  SE: 52248.86,
+  AL: 53164.36,
+  ES: 49160.15,
+  PA: 54624.17,
+  RN: 55198.09,
+  SP: 48727.46,
+  AM: 56151.46,
+  GO: 46979.73,
+  PB: 54402.48,
+  RO: 56267.90,
+  TO: 51525.80,
+  AP: 55929.26,
+  MA: 54537.99,
+  PE: 53997.81,
+  RR: 58474.70,
+  BA: 50965.29,
+  MG: 47645.91,
+  PI: 53195.84,
+  RS: 53086.78,
+  CE: 54879.34,
+  MS: 52707.93,
+  PR: 50807.19,
+  SC: 51951.42
 }
 
 const colors = [
@@ -288,9 +289,9 @@ const colors = [
 ]
 
 const verbaDeGabinete = {
-  valorMaximo: 133170.54,
-  valorMinimoPorSecretarioParlamentar: 1584.10,
-  valorMaximoPorSecretarioParlamentar: 9359.94,
+  valorMaximo: 165806.07, // Ato da Mesa nº 243/2026
+  valorMinimoPorSecretarioParlamentar: 1710.83, // Lei nº 15.349/2026
+  valorMaximoPorSecretarioParlamentar: 12979.45,
 }
 
 export { estados, tiposDespesas, colors, cotaMensal, verbaDeGabinete }

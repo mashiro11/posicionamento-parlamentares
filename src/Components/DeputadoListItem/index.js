@@ -4,6 +4,7 @@ import Button from '@material-ui/core/Button'
 import { FaixaLegislaturas } from '../Charts'
 import { formater, temTotais } from '../../utils.js'
 import { linkRelatadas } from '../../projetos.js'
+import { useQuantidadeAssessores } from '../Assessores'
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
 
@@ -26,6 +27,7 @@ const statusText = (entry, filaPausada) => {
 const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) => {
   const done = temTotais(entry)
   const categoriaSelecionada = criterio && criterio !== 'nome' && criterio !== 'total'
+  const assessores = useQuantidadeAssessores(deputado.id)
   const participou = resumo && resumo.participou && resumo.participou.length ? resumo.participou : (resumo ? resumo.legs : [])
 
   return (
@@ -61,6 +63,11 @@ const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) =>
               <div>Projetos: carregando… {Math.floor(100 * (resumo.projetos.progress || 0))}%</div>
             ) : (
               <div>Projetos: {resumo && resumo.projetos ? 'erro ao carregar' : 'não carregados'}</div>
+            )}
+            {assessores !== null && (
+              <div title="Secretários parlamentares contratados hoje (máximo 25), pelo arquivo diário de funcionários da Câmara">
+                Assessores: <strong>{assessores}</strong>
+              </div>
             )}
             <div>
               Relatados:{' '}
