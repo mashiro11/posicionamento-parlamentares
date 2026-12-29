@@ -56,7 +56,8 @@ const LinhaGasto = ({ d, mostrarFornecedor }) => (
   </tr>
 )
 
-const TabelaGastos = ({ itens, mostrarFornecedor = true }) => {
+/** Tabela de notas (também usada no painel de combustível, para as notas de um mês). */
+export const TabelaGastos = ({ itens, mostrarFornecedor = true }) => {
   const [limite, setLimite] = React.useState(PAGE)
   return (
     <>

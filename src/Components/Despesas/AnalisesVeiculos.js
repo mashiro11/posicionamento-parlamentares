@@ -1,5 +1,6 @@
 import React from 'react'
 import { formater, monthNames } from '../../utils.js'
+import { TabelaGastos } from './ListaGastos.js'
 import { useAnp } from '../../analises/useAnp.js'
 import { PAGINA_ANP } from '../../analises/anp.js'
 import { LIMITE_LITROS_MES, analisarCombustivel, ehCategoriaCombustivel, temDiscrepanciaCombustivel } from '../../analises/combustivel.js'
@@ -26,7 +27,10 @@ const Limitacao = ({ children }) => (
   </div>
 )
 
+const ordemData = (x, y) => String(x.dataDocumento || '').localeCompare(String(y.dataDocumento || ''))
+
 const PainelCombustivel = ({ analise: a, erro, uf }) => {
+  const [mesAberto, setMesAberto] = React.useState(null)
   const [anoAberto, setAnoAberto] = React.useState(null)
   if (erro) return <div className="warning-banner">Os preços da ANP não puderam ser carregados ({String(erro.message || erro)}).</div>
   if (!a) return <p className="muted">Carregando os preços da ANP…</p>
@@ -51,7 +55,7 @@ const PainelCombustivel = ({ analise: a, erro, uf }) => {
             {a.mesesAltos.length > 6 ? ' e outros' : ''}.</span>
         </div>
       ) : <p className="muted">Nenhum mês acima de {LIMITE_LITROS_MES} litros estimados.</p>}
-      <h4 style={{ marginBottom: 4 }}>Litros estimados por mês <span className="muted">(a linha vermelha marca {a.limite} L; clique num ano)</span></h4>
+      <h4 style={{ marginBottom: 4 }}>Litros estimados por mês <span className="muted">(a linha vermelha marca {a.limite} L; clique num ano e num mês para ver as notas)</span></h4>
       {anos.map((ano) => {
         const meses = porAno.get(ano)
         const altos = meses.filter((m) => m.alto).length
@@ -65,17 +69,33 @@ const PainelCombustivel = ({ analise: a, erro, uf }) => {
               <span className="muted">{litrosFmt(meses.reduce((x, m) => x + m.litros, 0))} estimados</span>
               {altos > 0 && <span className="combustivel-ano-alerta"><Exclamacao titulo="Discrepância" />{altos} {altos === 1 ? 'mês' : 'meses'} acima de {a.limite} L</span>}
             </button>
-            {aberto && meses.map((m) => (
-              <div key={m.mes} className={`combustivel-mes${m.alto ? ' alto' : ''}`} title={`${m.notas.length} notas; preço de referência ${formater.format(m.precoReferencia || 0)}/l`}>
-                <span>{m.alto && <Exclamacao titulo="Mais litros que o limite" />}{mesAno(m.ano, m.m)}</span>
-                <span className="combustivel-mes-trilho">
-                  <span className="combustivel-mes-barra" style={{ width: `${(m.litros / maxLitros) * 100}%` }} />
-                  <span className="combustivel-mes-limite" style={{ left: `${(a.limite / maxLitros) * 100}%` }} />
-                </span>
-                <span className="num">{litrosFmt(m.litros)}</span>
-                <span className="muted num">{formater.format(m.valor)} · {m.notas.length} {m.notas.length === 1 ? 'nota' : 'notas'}</span>
-              </div>
-            ))}
+            {aberto && meses.map((m) => {
+              const mesAtivo = mesAberto === m.mes
+              return (
+                <React.Fragment key={m.mes}>
+                  <button type="button" className={`combustivel-mes${m.alto ? ' alto' : ''}${mesAtivo ? ' ativo' : ''}`} aria-expanded={mesAtivo}
+                    onClick={() => setMesAberto(mesAtivo ? null : m.mes)}
+                    title={`${m.notas.length} notas; preço de referência ${formater.format(m.precoReferencia || 0)}/l. Clique para ver as notas do mês.`}>
+                    <span>{m.alto && <Exclamacao titulo="Mais litros que o limite" />}{mesAno(m.ano, m.m)}</span>
+                    <span className="combustivel-mes-trilho">
+                      <span className="combustivel-mes-barra" style={{ width: `${(m.litros / maxLitros) * 100}%` }} />
+                      <span className="combustivel-mes-limite" style={{ left: `${(a.limite / maxLitros) * 100}%` }} />
+                    </span>
+                    <span className="num">{litrosFmt(m.litros)}</span>
+                    <span className="muted num">{formater.format(m.valor)} · {m.notas.length} {m.notas.length === 1 ? 'nota' : 'notas'}</span>
+                  </button>
+                  {mesAtivo && (
+                    <div className="combustivel-mes-notas">
+                      <div className="muted">
+                        Notas de combustível de {mesAno(m.ano, m.m)}: {formater.format(m.valor)}, ≈ {litrosFmt(m.litros)} pelo preço médio
+                        de {formater.format(m.precoReferencia || 0)}/l (as mesmas notas aparecem também na lista por fornecedor, abaixo).
+                      </div>
+                      <TabelaGastos itens={m.notas.slice().sort(ordemData)} />
+                    </div>
+                  )}
+                </React.Fragment>
+              )
+            })}
           </div>
         )
       })}

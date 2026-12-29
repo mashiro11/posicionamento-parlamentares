@@ -29,3 +29,8 @@
 .locacao-barra.p90 { background: #c8ced8; }
 @media (max-width: 600px) { .combustivel-mes { grid-template-columns: 70px 1fr 60px; } .combustivel-mes > :last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) { .combustivel-mes-barra, .locacao-barra { transition: none; } }
+/* mês clicável: abre as notas daquele mês */
+button.combustivel-mes { width: 100%; border: 0; background: transparent; font: inherit; font-size: 12px; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
+button.combustivel-mes:hover, button.combustivel-mes.ativo { background: #f4f6fb; }
+.combustivel-mes-notas { margin: 2px 0 8px 26px; padding: 6px 8px; border-left: 3px solid #6b8fc9; background: #fafaf8; font-size: 12px; }
+.combustivel-mes-notas .gastos-table { font-size: 12px; }
