@@ -182,12 +182,17 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
 
   return (
     <div style={{ textAlign: 'left' }}>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        <img src={deputado.urlFoto} alt={deputado.nome} style={{ maxWidth: 110, borderRadius: 20 }} />
+      {/* Resumo do deputado: fica fixo no topo ao rolar os detalhes */}
+      <div className="deputado-resumo-fixo">
+        <img src={deputado.urlFoto} alt={deputado.nome} />
         <div>
-          <h2 style={{ margin: '0 0 4px' }}>{deputado.nome}</h2>
+          <h2>{deputado.nome}</h2>
           {detalhes && detalhes.nomeCivil && <div className="muted">{detalhes.nomeCivil}</div>}
-          <div>{deputado.siglaPartido} — {deputado.siglaUf}</div>
+          <div className="deputado-resumo-partido">{deputado.siglaPartido} — {deputado.siglaUf}</div>
+        </div>
+      </div>
+      <div className="deputado-contatos">
+        <div>
           {deputado.email && <div><a href={`mailto:${deputado.email}`}>{deputado.email}</a></div>}
           {(deputado.tel || (gabinete && gabinete.telefone)) && <div>Tel.: {deputado.tel || `(61) ${gabinete.telefone}`}</div>}
           {cotaMensal[deputado.siglaUf] && (
