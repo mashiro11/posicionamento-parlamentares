@@ -5,6 +5,7 @@ import Chip from '@material-ui/core/Chip'
 import Button from '@material-ui/core/Button'
 import LinearProgress from '@material-ui/core/LinearProgress'
 import ListaGastos from './ListaGastos.js'
+import AnalisesVeiculos from './AnalisesVeiculos.js'
 import { HorizontalBarChart, ColumnChart, LegendaCategorias, coresPorCategoria, segmentosPorCategoria } from '../Charts'
 import { cotaMensal } from '../../auxData.js'
 import { formater, monthNames, monthShort } from '../../utils.js'
@@ -34,7 +35,7 @@ const NotaSinalCorrigido = ({ quantidade }) => (
   </div>
 )
 
-const Despesas = ({ entry, uf, onRetry, periodoLegislatura, periodoIdx: periodoExterno, onPeriodo }) => {
+const Despesas = ({ entry, uf, onRetry, periodoLegislatura, idLegislatura, totaisColegas, periodoIdx: periodoExterno, onPeriodo }) => {
   // A visualização (todo o período / por ano / por mês) pode vir do componente pai, para
   // continuar a mesma ao trocar de legislatura
   const [periodoLocal, setPeriodoLocal] = React.useState(0)
@@ -292,6 +293,9 @@ const Despesas = ({ entry, uf, onRetry, periodoLegislatura, periodoIdx: periodoE
                       quantidade={lista.filter((d) => d.valorLiquido < 0).length}
                       total={sum(lista.filter((d) => d.valorLiquido < 0))} />
                   )}
+                  {/* Combustível × ANP e locação × colegas (só nessas categorias; usam a legislatura toda) */}
+                  <AnalisesVeiculos despesas={despesas} uf={uf} idLegislatura={idLegislatura} periodoLegislatura={periodoLegislatura}
+                    totaisColegas={totaisColegas} categoriaAtiva={categoriaAtiva} />
                   {/* Item a item ou agregado por fornecedor (com ordenações) */}
                   <ListaGastos key={`${categoriaAtiva}-${periodo}-${ano}-${mes}`} lista={lista}
                     agregar={agregarPorFornecedor} onAgregar={setAgregarPorFornecedor} />

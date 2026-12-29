@@ -1,0 +1,31 @@
+/* Comparações dos gastos com veículos (combustível × ANP, locação × colegas) */
+.analises-veiculos { margin: 6px 0 12px; }
+.analises-botoes { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; font-size: 13px; }
+.analise-botao { display: inline-flex; align-items: center; gap: 2px; border: 1px solid #2a78d6; background: #fff; color: #1f5fae; border-radius: 6px; padding: 5px 12px; cursor: pointer; font: inherit; font-weight: 600; }
+.analise-botao:hover { background: #eef4fc; }
+.analise-botao.ativo { background: #2a78d6; color: #fff; }
+.analise-botao.ativo .exclamacao { box-shadow: 0 0 0 2px #fff; }
+.exclamacao { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin: 0 4px; border-radius: 50%; background: #c62828; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; flex: none; }
+.analises-painel { border-left: 3px solid #2a78d6; padding: 2px 0 2px 12px; margin-bottom: 10px; text-align: left; }
+.limitacao-dados { border: 1px solid #f0d58a; background: #fff8e1; color: #5f4b00; border-radius: 6px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+.alerta-discrepancia { display: flex; gap: 6px; align-items: flex-start; border: 1px solid #f2b8b5; background: #fdecea; color: #7f1d1d; border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 13px; }
+.alerta-discrepancia .exclamacao { margin: 1px 2px 0 0; }
+.combustivel-ano { border-bottom: 1px solid #e5e7eb; }
+.combustivel-ano.discrepante { box-shadow: inset 3px 0 0 #c62828; }
+.combustivel-ano-cab { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 8px 6px; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; color: inherit; text-align: left; }
+.combustivel-ano-cab:hover { background: #f3f6fb; }
+.combustivel-ano-alerta { color: #b42318; display: inline-flex; align-items: center; }
+.combustivel-mes { display: grid; grid-template-columns: 90px 1fr 70px 190px; gap: 10px; align-items: center; padding: 3px 4px 3px 26px; font-size: 12px; }
+.combustivel-mes > span:first-child { display: inline-flex; align-items: center; }
+.combustivel-mes-trilho, .locacao-trilho { position: relative; display: block; height: 12px; background: #f0efea; border-radius: 3px; }
+.combustivel-mes-barra, .locacao-barra { display: block; height: 100%; background: #6b8fc9; border-radius: 3px; transition: width .3s ease; }
+.combustivel-mes.alto .combustivel-mes-barra, .locacao-barra.alto { background: #c62828; }
+.combustivel-mes-limite { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #c62828; }
+.combustivel-mes .num, .locacao-barras .num { text-align: right; font-variant-numeric: tabular-nums; }
+.locacao-barras { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; max-width: 720px; margin: 8px 0; font-size: 13px; }
+.locacao-trilho { height: 16px; }
+.locacao-barra.deputado { background: #1baf7a; }
+.locacao-barra.mediana { background: #9aa4b2; }
+.locacao-barra.p90 { background: #c8ced8; }
+@media (max-width: 600px) { .combustivel-mes { grid-template-columns: 70px 1fr 60px; } .combustivel-mes > :last-child { display: none; } }
+@media (prefers-reduced-motion: reduce) { .combustivel-mes-barra, .locacao-barra { transition: none; } }

@@ -16,6 +16,27 @@ sendo usada quando os arquivos não existem e quando o usuário pede os dados ma
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Comparações dos gastos com veículos
+
+Nos detalhes do deputado, ao escolher a categoria **Combustíveis e lubrificantes** ou **Locação ou fretamento de
+veículos automotores**, aparecem dois botões acima da lista de notas. Uma exclamação vermelha no botão indica
+discrepância.
+
+- **Combustível × ANP**: litros por mês estimados com o preço médio da gasolina comum no mês (levantamento de preços
+  da ANP, no estado do deputado ou no DF, o maior dos dois). Discrepância: mês com mais de 500 litros
+  (`LIMITE_LITROS_MES` em `src/analises/combustivel.js`).
+- **Locação × colegas**: gasto médio por mês na legislatura comparado com o dos outros deputados que também alugaram
+  veículos. Discrepância: mais de 2× a mediana dos colegas (`FATOR_DISCREPANCIA` em `src/analises/locacao.js`).
+
+**Limitação dos dados (a melhorar no futuro):** a API da Câmara não informa o veículo alugado (modelo, ano, placa)
+nem os litros, o preço por litro e o tipo de combustível das notas. Por isso não há comparação com a Tabela FIPE nem
+conferência do preço por litro, como no projeto senadoEmDados; os litros são estimados. As notas digitalizadas
+(PDF) têm essas informações e poderiam ser lidas no futuro.
+
+Os preços da ANP vêm das planilhas mensais por estado (série histórica do levantamento de preços), baixadas pelo
+gerador de dados e publicadas em `dados/anp.json` (`src/analises/anp.js`, leitor de XLSX sem dependências em
+`src/analises/xlsx.js`). Sem os dados estáticos, o app usa o `anp.json` publicado no site.
+
 ## Available Scripts
 
 In the project directory, you can run:

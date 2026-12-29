@@ -24,6 +24,8 @@
  *   2. projetos, com o tempo restante, começando pelos atualizados há mais tempo.
  * Em todos os modos, os assessores (secretários parlamentares) de cada deputado são lidos do
  * arquivo diário de funcionários dos Dados Abertos (ver assessores.mjs); se falhar, ficam os anteriores.
+ * Também em todos os modos, os preços de combustíveis da ANP (planilhas mensais por estado) são
+ * baixados e gravados em anp.json (ver src/analises/anp.js); se falhar, fica o arquivo anterior.
  * Se a API falhar para vários deputados seguidos (fora do ar), a etapa para de consultá-la
  * e os demais mantêm os dados anteriores. Nada já publicado é apagado por uma falha, e uma
  * resposta com bem menos despesas do que a versão anterior é descartada como suspeita.
@@ -39,6 +41,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import axios from 'axios'
+import zlib from 'zlib'
 import { gerarAssessores } from './assessores.mjs'
 
 const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
@@ -56,6 +59,8 @@ const MODULOS = {
   mongodb: 'src/exportacao/mongodb.js',
   projetos: 'src/projetos.js',
   legislaturas: 'src/legislaturas.js',
+  xlsx: 'src/analises/xlsx.js',
+  anp: 'src/analises/anp.js',
 }
 
 async function carregarModulos() {
@@ -539,6 +544,25 @@ async function main() {
   const assessores = await gerarAssessores({ baixar: baixarJson, anterior, saida, agora })
   if (!assessores.atualizado) erros.push(`assessores: ${assessores.motivo}`)
 
+  // 3b. Preços de combustíveis da ANP (para a comparação de combustível): planilhas mensais por
+  //     estado, baixadas a cada execução; se falhar, fica o arquivo anterior.
+  const anp = { atualizado: false }
+  try {
+    const planilhas = []
+    for (const arq of m.anp.ARQUIVOS_ANP) {
+      const r = await comRetentativas(() => axios.get(m.anp.URL_ANP + arq, { responseType: 'arraybuffer', timeout: 180000 }), 3)()
+      planilhas.push(...(await m.xlsx.lerXlsx(new Uint8Array(r.data), { inflar: (b) => zlib.inflateRawSync(b) })))
+    }
+    const precos = m.anp.montarPrecosAnp(planilhas)
+    saida.gravar('anp.json', precos)
+    Object.assign(anp, { atualizado: true, inicio: precos.inicio, fim: precos.fim })
+    console.log(`Preços da ANP: ${precos.inicio} a ${precos.fim}`)
+  } catch (e) {
+    anp.motivo = e.message
+    if (await copiar('anp.json')) anp.motivo += ' (mantido o arquivo anterior)'
+    erros.push(`preços da ANP: ${anp.motivo}`)
+  }
+
   // 4. Índice (na ordem da lista: alfabética) e metadados
   const indice = {
     formato: FORMATO_ESTATICO,
@@ -559,6 +583,7 @@ async function main() {
     deputados: indice.deputados.length,
     ...contagem,
     assessores,
+    anp,
     erros: erros.slice(0, 200),
     arquivos: saida.arquivos + 1,
     bytes: saida.bytes,

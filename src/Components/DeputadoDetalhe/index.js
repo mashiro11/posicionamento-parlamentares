@@ -2,6 +2,8 @@ import React from 'react'
 import Assessores from '../Assessores'
 import Tabs from '@material-ui/core/Tabs'
 import Tab from '@material-ui/core/Tab'
+import DeputadosContex from '../../Contexts/DeputadosData'
+import { CATEGORIA_LOCACAO } from '../../analises/locacao.js'
 import Despesas from '../Despesas'
 import Projetos from '../Projetos'
 import ExportarMongo from '../ExportarMongo'
@@ -166,6 +168,15 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
   }, [historicoApi, historicoCartao, atual])
 
   const entry = getEntry(deputado, legislatura)
+  // Totais de locação de veículos dos outros deputados na legislatura (para a comparação com os colegas)
+  const deputados = React.useContext(DeputadosContex)
+  const totaisColegas = React.useCallback(() => (deputados || [])
+    .filter((d) => d.id !== deputado.id)
+    .map((d) => {
+      const e = getEntry(d, legislatura)
+      return e && e.byCategory ? Number(e.byCategory[CATEGORIA_LOCACAO]) || 0 : 0
+    })
+    .filter((t) => t > 0), [deputados, deputado.id, getEntry, legislatura])
   const leg = getLegislatura(legislatura)
   const gabinete = detalhes && detalhes.ultimoStatus && detalhes.ultimoStatus.gabinete
 
@@ -208,6 +219,8 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
             entry={entry}
             uf={deputado.siglaUf}
             periodoLegislatura={`${leg.id}ª (${leg.inicio}–${leg.fim})`}
+            idLegislatura={legislatura}
+            totaisColegas={totaisColegas}
             onRetry={() => prioritize(deputado, legislatura)}
             periodoIdx={periodoIdx}
             onPeriodo={setPeriodoIdx}
