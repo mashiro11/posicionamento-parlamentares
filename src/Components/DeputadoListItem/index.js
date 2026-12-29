@@ -5,6 +5,10 @@ import { FaixaLegislaturas } from '../Charts'
 import { formater, temTotais } from '../../utils.js'
 import { linkRelatadas } from '../../projetos.js'
 import { useQuantidadeAssessores } from '../Assessores'
+import { usePresenca } from '../../services/presenca.js'
+
+const pctPresenca = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 0 })
+const dataBr = (iso) => String(iso || '').slice(0, 10).split('-').reverse().join('/')
 
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })
 
@@ -28,6 +32,7 @@ const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) =>
   const done = temTotais(entry)
   const categoriaSelecionada = criterio && criterio !== 'nome' && criterio !== 'total'
   const assessores = useQuantidadeAssessores(deputado.id)
+  const presenca = usePresenca(deputado.id)
   const participou = resumo && resumo.participou && resumo.participou.length ? resumo.participou : (resumo ? resumo.legs : [])
 
   return (
@@ -67,6 +72,11 @@ const Cartao = ({ deputado, entry, resumo, criterio, onSelect, filaPausada }) =>
             {assessores !== null && (
               <div title="Secretários parlamentares contratados hoje (máximo 25), pelo arquivo diário de funcionários da Câmara">
                 Assessores: <strong>{assessores}</strong>
+              </div>
+            )}
+            {presenca && (
+              <div title={`Registrou voto em ${presenca.votou} de ${presenca.total} votações nominais do Plenário realizadas enquanto estava em exercício na ${presenca.legislatura}ª legislatura (${dataBr(presenca.desde)} a ${dataBr(presenca.ate)})`}>
+                Presença: <strong>{pctPresenca.format(presenca.fracao)}</strong>
               </div>
             )}
             <div>

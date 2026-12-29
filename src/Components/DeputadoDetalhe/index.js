@@ -12,6 +12,7 @@ import { formater } from '../../utils.js'
 import { cotaMensal } from '../../auxData.js'
 import { legislaturaAtual, getLegislatura, PRIMEIRA_LEGISLATURA_COM_DESPESAS } from '../../legislaturas.js'
 import { cargoDaMesa, SOBRE_A_MESA } from '../../mesaDiretora.js'
+import Moradia from './Moradia.js'
 import '../Charts/charts.css'
 
 const Legislaturas = ({ atual, participou, selecionada, onSelect }) => {
@@ -198,6 +199,7 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
           {cotaMensal[deputado.siglaUf] && (
             <div className="muted">Cota parlamentar mensal ({deputado.siglaUf}): {formater.format(cotaMensal[deputado.siglaUf])}</div>
           )}
+          <Moradia key={deputado.id} deputado={deputado} />
           {exportacao && <ExportarMongo deputado={deputado} exportacao={exportacao} />}
         </div>
       </div>

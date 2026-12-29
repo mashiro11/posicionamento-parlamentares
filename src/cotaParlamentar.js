@@ -8,6 +8,7 @@ export const COTA_ATUALIZADA_EM = '2026-12-17'
 
 export const COTA_ULTIMO_REAJUSTE = {
   norma: 'Ato da Mesa nº 244, de 20 de fevereiro de 2026',
+  desde: '2026-02-20',
   url: 'https://www2.camara.leg.br/legin/int/atomes/2026/atodamesa-244-20-fevereiro-2026-798720-publicacaooriginal-178157-cd-mesa.html',
   descricao: 'recompôs os limites pelo IPCA acumulado de fevereiro de 2023 a dezembro de 2025 (+13,75%)',
 }

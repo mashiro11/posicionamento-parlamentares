@@ -13,7 +13,7 @@ const dataBr = (iso) => {
 const limitesCota = Object.entries(cotaMensal).sort((a, b) => a[1] - b[1])
 
 // Resumo sobre a cota parlamentar: o que é, para que serve, limites e links oficiais
-const SobreACota = ({ geradoEm }) => {
+export const SobreACota = ({ geradoEm }) => {
   const [menor, maior] = [limitesCota[0], limitesCota[limitesCota.length - 1]]
   return (
     <div className="cota-sobre">
@@ -38,7 +38,7 @@ const SobreACota = ({ geradoEm }) => {
 }
 
 // Detalhes da cota: o que cobre, o que não cobre e o limite mensal de cada estado
-const DetalhesDaCota = () => (
+export const DetalhesDaCota = () => (
   <div className="cota-detalhes">
     <div className="cota-colunas">
       <div>
@@ -116,7 +116,10 @@ const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, o
   return (
     <section className="resumo-geral" aria-label="Gasto total com a cota parlamentar">
       <h3>Gasto total dos deputados com a cota parlamentar (CEAP) na legislatura atual: {formater.format(geral.total)}{parcial && ' *'}</h3>
-      <SobreACota geradoEm={geradoEm} />
+      <p className="cota-datas muted">
+        Reembolsos da cota parlamentar (o que é, limites e regras: painel "O que cada deputado tem à disposição", no topo)
+        {geradoEm && <> · gastos pré-calculados em {geradoEm}</>}
+      </p>
       <div className="grupo-resumo">
         <BarraGrupo byCategory={geral.byCategory} formatValue={formater.format} compactValue={compact.format} />
       </div>
@@ -134,7 +137,6 @@ const ResumoGeral = ({ deputados, getEntry, gruposPorEstado, gruposPorPartido, o
 
       {aberto && (
         <div className="resumo-detalhes">
-          <DetalhesDaCota />
           <div className="resumo-legenda">
             <div className="resumo-legenda-titulo">Tipos de gasto (cores usadas em todos os gráficos)</div>
             <LegendaFixa categorias={Object.keys(geral.byCategory)} />

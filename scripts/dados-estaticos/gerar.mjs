@@ -26,6 +26,11 @@
  * arquivo diário de funcionários dos Dados Abertos (ver assessores.mjs); se falhar, ficam os anteriores.
  * Também em todos os modos, os preços de combustíveis da ANP (planilhas mensais por estado) são
  * baixados e gravados em anp.json (ver src/analises/anp.js); se falhar, fica o arquivo anterior.
+ * Ainda em todos os modos, a presença nas votações nominais do Plenário na legislatura atual
+ * (arquivos anuais de votações e votos + histórico de exercício de cada deputado na API) é
+ * gravada em presenca.json (ver presenca.mjs); se falhar, fica o arquivo anterior. E a moradia em
+ * Brasília (apartamento funcional, auxílio-moradia e complemento pela cota), por ano, vai para
+ * moradia.json (ver moradia.mjs).
  * Se a API falhar para vários deputados seguidos (fora do ar), a etapa para de consultá-la
  * e os demais mantêm os dados anteriores. Nada já publicado é apagado por uma falha, e uma
  * resposta com bem menos despesas do que a versão anterior é descartada como suspeita.
@@ -43,6 +48,8 @@ import { fileURLToPath, pathToFileURL } from 'url'
 import axios from 'axios'
 import zlib from 'zlib'
 import { gerarAssessores } from './assessores.mjs'
+import { gerarPresenca } from './presenca.mjs'
+import { gerarMoradia } from './moradia.mjs'
 
 const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -61,6 +68,8 @@ const MODULOS = {
   legislaturas: 'src/legislaturas.js',
   xlsx: 'src/analises/xlsx.js',
   anp: 'src/analises/anp.js',
+  presenca: 'src/analises/presenca.js',
+  moradia: 'src/analises/moradia.js',
 }
 
 async function carregarModulos() {
@@ -563,6 +572,32 @@ async function main() {
     erros.push(`preços da ANP: ${anp.motivo}`)
   }
 
+  // 3c. Presença nas votações nominais do Plenário (legislatura atual)
+  const legAtual = legislaturaAtual()
+  const infoLeg = m.legislaturas.getLegislatura(legAtual)
+  const presenca = await gerarPresenca({
+    p: m.presenca,
+    baixarTexto: comRetentativas(async (url) => Buffer.from((await axios.get(url, { responseType: 'arraybuffer', timeout: 300000 })).data).toString('utf8'), 3),
+    baixarJson: comRetentativas(async (url) => (await axios.get(url, { timeout: args.timeoutSegundos * 1000, headers: { Accept: 'application/json' } })).data, 3),
+    api: API,
+    deputados,
+    legislatura: { id: legAtual, inicio: infoLeg.inicio, fim: infoLeg.fim },
+    anterior, saida, agora,
+    paralelo: Math.max(2, args.paralelo),
+  })
+  if (!presenca.atualizado) erros.push(`presença: ${presenca.motivo}`)
+
+  // 3d. Moradia em Brasília (pesquisa de imóveis funcionais e auxílio-moradia do portal da Câmara)
+  const moradia = await gerarMoradia({
+    m: m.moradia,
+    baixarTexto: comRetentativas(async (url) => Buffer.from((await axios.get(url, {
+      responseType: 'arraybuffer', timeout: 120000, headers: { 'User-Agent': 'posicionamento-parlamentares (gerador de dados estaticos; github.com/mashiro11)' },
+    })).data).toString('utf8'), 3),
+    legislatura: { id: legAtual, inicio: infoLeg.inicio, fim: infoLeg.fim },
+    anterior, saida, agora,
+  })
+  if (!moradia.atualizado) erros.push(`moradia: ${moradia.motivo}`)
+
   // 4. Índice (na ordem da lista: alfabética) e metadados
   const indice = {
     formato: FORMATO_ESTATICO,
@@ -584,6 +619,8 @@ async function main() {
     ...contagem,
     assessores,
     anp,
+    presenca,
+    moradia,
     erros: erros.slice(0, 200),
     arquivos: saida.arquivos + 1,
     bytes: saida.bytes,

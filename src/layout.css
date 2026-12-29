@@ -256,3 +256,15 @@ body { background: #f4f4f1; color: var(--ink); }
   .assessores-tabela td:first-child { min-width: 110px; }
   .assessores-tabela th, .assessores-tabela td { padding: 4px 4px; }
 }
+
+/* Detalhes do deputado: moradia em Brasília (apartamento funcional, auxílio-moradia, complemento pela cota) */
+.moradia { font-size: 13px; margin: 4px 0; }
+.moradia > summary { cursor: pointer; }
+.moradia-corpo { margin: 6px 0 4px; }
+.moradia-corpo p { margin: 6px 0 0; font-size: 12px; }
+.moradia-corpo a { color: #1d4f9e; }
+.moradia-rolagem { overflow-x: auto; }
+.moradia-tabela { border-collapse: collapse; font-size: 12px; min-width: 460px; }
+.moradia-tabela th { text-align: left; font-weight: 600; color: #5d6168; border-bottom: 1px solid #e0dfd9; padding: 3px 8px 3px 0; }
+.moradia-tabela td { border-bottom: 1px solid #f0efea; padding: 3px 8px 3px 0; }
+.moradia-tabela td.moradia-usou { font-weight: 600; }

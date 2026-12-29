@@ -37,6 +37,29 @@ Os preços da ANP vêm das planilhas mensais por estado (série histórica do le
 gerador de dados e publicadas em `dados/anp.json` (`src/analises/anp.js`, leitor de XLSX sem dependências em
 `src/analises/xlsx.js`). Sem os dados estáticos, o app usa o `anp.json` publicado no site.
 
+## Presença nas votações
+
+O cartão de cada deputado mostra a presença nas votações nominais do Plenário da legislatura atual (o mesmo índice
+do senadoEmDados): votações em que registrou voto (Sim, Não, Abstenção, Obstrução, "Artigo 17" — quem presidia a
+sessão — ou em branco) ÷ votações realizadas enquanto estava em exercício. A Câmara só publica quem votou; por isso
+as ausências são deduzidas do histórico de exercício de cada deputado (`/deputados/<id>/historico`), que exclui
+licenças e afastamentos e conta só o período em que um suplente esteve no cargo.
+
+O gerador baixa os arquivos anuais `votacoes-<ano>.csv` e `votacoesVotos-<ano>.csv` dos Dados Abertos e grava
+`dados/presenca.json` (`scripts/dados-estaticos/presenca.mjs`, cálculo em `src/analises/presenca.js`); se falhar,
+fica o arquivo anterior. Sem os dados estáticos, o app lê o arquivo publicado no GitHub Pages.
+
+## Moradia em Brasília
+
+Os detalhes de cada deputado mostram, por ano da legislatura atual, os dias em apartamento funcional, o
+auxílio-moradia recebido e o complemento do aluguel pago com a cota parlamentar, com link para o detalhe por
+período no portal da Câmara. A fonte é a pesquisa de [imóveis funcionais e auxílio-moradia](https://www.camara.leg.br/moradia):
+a página de resultados traz a lista completa do período embutida (`window.dadosCompletos`, a mesma do botão
+"Baixar"), então o gerador faz uma consulta por ano (`scripts/dados-estaticos/moradia.mjs`, leitura em
+`src/analises/moradia.js`) e grava `dados/moradia.json`. Os anos encerrados vêm do arquivo anterior. Se o portal
+não responder, fica o arquivo anterior. O campo de dias de "ocupação irregular" é guardado, mas não exibido,
+porque a Câmara não informa o critério.
+
 ## Available Scripts
 
 In the project directory, you can run:

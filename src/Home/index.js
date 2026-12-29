@@ -9,8 +9,7 @@ import '../Components/Charts/charts.css'
 import '../layout.css'
 import { BuscaPorNome, ControlesOrdenacao, filtrarPorNome } from '../Components/Ordenacao'
 import ResumoGeral, { somarGastos } from '../Components/ResumoGeral'
-import SalarioDeputado from '../Components/SalarioDeputado'
-import VerbaGabinete from '../Components/VerbaGabinete'
+import CustoMandato from '../Components/CustoMandato'
 import { membroDaMesa } from '../mesaDiretora.js'
 
 import Modal from '@material-ui/core/Modal'
@@ -204,6 +203,9 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
         <h1>Entre em contato com os Deputados de seu Estado e cobre um posicionamento!</h1>
       </header>
 
+      {/* O que cada deputado tem à disposição: salário, benefícios, cota, verba de gabinete e emendas */}
+      <CustoMandato geradoEm={dadosEstaticos ? dataCurta(dadosEstaticos.geradoEm) : null} />
+
       <section className="painel">
         <MesaDiretora mesaDiretora={mesaDiretora}
           onDeputadoEnter={() => () => {}}
@@ -215,10 +217,6 @@ const Home = ({deputados, fonteLista, dadosEstaticos, atualizarDaApi, mesaDireto
       {fonteLista === 'carregando' && <div className="nota">Carregando lista de deputados…</div>}
       {fonteLista === 'arquivo' && <div className="aviso-linha">API indisponível: lista de deputados lida do arquivo salvo.</div>}
       {fonteLista === 'estatico-sem-api' && <div className="aviso-linha">API da Câmara indisponível: lista de deputados lida dos dados publicados.</div>}
-
-      {/* Salário (subsídio) de um deputado federal */}
-      <SalarioDeputado />
-      <VerbaGabinete />
 
       {deputados.length > 0 && (
         <section className="lista-intro" aria-label="Composição atual da Câmara">
