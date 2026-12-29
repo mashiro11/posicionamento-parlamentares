@@ -4,7 +4,7 @@ import { cotaMensal } from '../../auxData.js'
 import { SUBSIDIO_ATUAL, HISTORICO_SUBSIDIO } from '../../salarioDeputado.js'
 import { VERBA_GABINETE_ATUAL, HISTORICO_VERBA } from '../../verbaGabinete.js'
 import { COTA_ULTIMO_REAJUSTE } from '../../cotaParlamentar.js'
-import { PARTES_ORCAMENTO, CONFERIDO_EM, BENEFICIOS, A_PARTIR_DE_2027, EMENDAS } from '../../custoMandato.js'
+import { PARTES_ORCAMENTO, CONFERIDO_EM, BENEFICIOS, A_PARTIR_DE_2027, EMENDAS, estimativaCota2027 } from '../../custoMandato.js'
 import { DetalhesSalario } from '../SalarioDeputado'
 import { DetalhesVerba } from '../VerbaGabinete'
 import { SobreACota, DetalhesDaCota } from '../ResumoGeral'
@@ -12,6 +12,9 @@ import './custoMandato.css'
 
 const dataBr = (iso) => String(iso).slice(0, 10).split('-').reverse().join('/')
 const milhoes = (v) => `R$ ${(v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} milhões`
+const pct = (f) => `+${((f - 1) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`
+const Ato281 = () => <a href={A_PARTIR_DE_2027.url} target="_blank" rel="noopener noreferrer">Ato da Mesa nº 281/2026 ↗</a>
+
 const limitesCota = Object.entries(cotaMensal).sort((a, b) => a[1] - b[1])
 const mediaCota = limitesCota.reduce((a, [, v]) => a + v, 0) / limitesCota.length
 
@@ -129,22 +132,29 @@ const CustoMandato = ({ geradoEm }) => {
       <Item titulo="Benefícios" parte="beneficio" aberto={aberto === 'beneficios'} onAlternar={alternar('beneficios')}
         mensal={`até ${formater.format(BENEFICIOS.auxilioMoradia)}`} anual={`até ${formater.format(BENEFICIOS.auxilioMoradia * 12)}`}
         desde={dataBr(CONFERIDO_EM)} rotuloData="valor conferido em"
-        nota="Auxílio-moradia, para quem não usa apartamento funcional; assistência à saúde e ajuda de custo à parte.">
+        nota={<>Auxílio-moradia, para quem não usa apartamento funcional; assistência à saúde e ajuda de custo à parte.
+          <span className="reajuste-2027"><strong>A partir de {dataBr(A_PARTIR_DE_2027.desde)}:</strong> auxílio-moradia {A_PARTIR_DE_2027.auxilioMoradia};
+          {' '}{A_PARTIR_DE_2027.complemento} (<Ato281 />).</span></>}>
         <DetalhesBeneficios />
       </Item>
 
       <Item titulo="Cota parlamentar (CEAP)" parte="funcionamento" aberto={aberto === 'cota'} onAlternar={alternar('cota')}
         mensal={formater.format(mediaCota)} anual={formater.format(mediaCota * 12)} desde={dataBr(COTA_ULTIMO_REAJUSTE.desde)}
-        nota={`Média dos estados; de ${formater.format(menor[1])} (${menor[0]}) a ${formater.format(maior[1])} (${maior[0]}) por mês. Reembolso de despesas comprovadas, não é salário. A partir de fev/2027: ${A_PARTIR_DE_2027.cota}.`}>
+        nota={<>Média dos estados; de {formater.format(menor[1])} ({menor[0]}) a {formater.format(maior[1])} ({maior[0]}) por mês. Reembolso de despesas comprovadas, não é salário.
+          <span className="reajuste-2027"><strong>A partir de {dataBr(A_PARTIR_DE_2027.desde)}:</strong> média de cerca de{' '}
+          <strong>{formater.format(estimativaCota2027(mediaCota))}</strong> ({pct(A_PARTIR_DE_2027.fatorCota)}); de {formater.format(estimativaCota2027(menor[1]))} a{' '}
+          {formater.format(estimativaCota2027(maior[1]))} por mês, {A_PARTIR_DE_2027.cota.replace(/ \(.*\)$/, '')} (<Ato281 />). Estimativa com o IPCA até {A_PARTIR_DE_2027.ipcaAte};
+          o valor final depende do IPCA de dezembro, que o IBGE divulga em janeiro.</span></>}>
         <SobreACota geradoEm={geradoEm} />
         <DetalhesDaCota />
       </Item>
 
       <Item titulo="Verba de gabinete" parte="pessoal" aberto={aberto === 'verba'} onAlternar={alternar('verba')}
         mensal={formater.format(VERBA_GABINETE_ATUAL)} anual={formater.format(VERBA_GABINETE_ATUAL * 12)} desde={dataBr(ultimaVerba.desde)}
-        nota={<>Salários dos secretários parlamentares, pagos pela Câmara (o dinheiro não passa pelo deputado). A partir de fev/2027:{' '}
-          <strong>{formater.format(A_PARTIR_DE_2027.verbaGabinete)}</strong> por mês, por decisão da Mesa de dezembro de 2026{' '}
-          (<a href={A_PARTIR_DE_2027.fonte.url} target="_blank" rel="noopener noreferrer">notícia ↗</a>; a notícia não informa o número do ato).</>}>
+        nota={<>Salários dos secretários parlamentares, pagos pela Câmara (o dinheiro não passa pelo deputado).
+          <span className="reajuste-2027"><strong>A partir de {dataBr(A_PARTIR_DE_2027.desde)}:</strong>{' '}
+          <strong>{formater.format(A_PARTIR_DE_2027.verbaGabinete)}</strong> por mês ({pct(A_PARTIR_DE_2027.verbaGabinete / VERBA_GABINETE_ATUAL)}),
+          valor fixado no art. 5º do <Ato281 /> (60% do valor correspondente no Senado).</span></>}>
         <DetalhesVerba />
       </Item>
 

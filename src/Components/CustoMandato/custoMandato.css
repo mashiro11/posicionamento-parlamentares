@@ -33,3 +33,5 @@
   .custo-data { grid-column: 1; }
   .botao-detalhes { grid-column: 2; justify-self: end; }
 }
+.reajuste-2027 { display: block; margin-top: 3px; padding: 3px 8px; border-left: 3px solid #b26b00; background: #fff8ec; color: #1f2328; border-radius: 0 4px 4px 0; }
+.reajuste-2027 a { color: #1d4f9e; }

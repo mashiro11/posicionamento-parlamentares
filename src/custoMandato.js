@@ -53,13 +53,31 @@ export const BENEFICIOS = {
   urlGuia: 'https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/auxilio-moradia-e-apartamento-funcional',
 }
 
-/** Mudanças já decididas pela Mesa da Câmara (dezembro de 2026) que valem a partir de fevereiro de 2027. */
+/**
+ * Mudanças já oficializadas pelo Ato da Mesa nº 281, de 14/12/2026 (Diário da Câmara, edição extra A,
+ * 16/12/2026, p. 9), em vigor a partir de 1º/02/2027.
+ * - Verba de gabinete: R$ 197.894,37 (art. 5º; 60% do valor correspondente no Senado).
+ * - Cota parlamentar: limites e valores do anexo do Ato da Mesa nº 43/2009 corrigidos pelo IPCA acumulado
+ *   desde a última correção até dezembro de 2026 (art. 4º). A última correção (Ato da Mesa nº 244/2026)
+ *   foi até dezembro de 2025; a estimativa usa o IPCA oficial até novembro de 2026 (IBGE, tabela 1737,
+ *   número-índice: dez/2025 = 7.403,29; nov/2026 = 7.734,33). O valor final depende do IPCA de dezembro.
+ * - Auxílio-moradia: atualizado desde a última correção até dezembro de 2026, pelo critério do art. 3º do
+ *   Ato da Mesa nº 104/1988 (art. 6º); o ato não traz o valor nem o índice (a imprensa cita o IGP-M).
+ * - Moradia pela cota: o complemento do aluguel passa a seguir o limite do art. 60-D da Lei nº 8.112/1990, e a
+ *   cota pode reembolsar também condomínio, IPTU e outros gastos de moradia no DF (art. 3º).
+ */
 export const A_PARTIR_DE_2027 = {
   desde: '2027-02-01',
+  ato: 'Ato da Mesa nº 281, de 14 de dezembro de 2026',
+  url: 'https://www2.camara.leg.br/legin/int/atomes/2026/atodamesa-281-14-dezembro-2026-800529-publicacaooriginal-182572-cd-mesa.html',
   verbaGabinete: 197894.37,
-  cota: 'limites corrigidos pela inflação (valores ainda não publicados)',
-  fonte: { rotulo: 'Folha de Pernambuco — Câmara aumenta verba de gabinete e amplia uso da cota (17/12/2026)', url: 'https://folhape.com.br/politica/camara-aumenta-verba-de-gabinete-e-amplia-uso-da-cota-para-pagar/530404' },
+  ipcaAte: 'novembro de 2026',
+  fatorCota: 7734.33 / 7403.29,
+  cota: 'corrigida pelo IPCA de 2026 (Ato da Mesa nº 281/2026, art. 4º)',
+  auxilioMoradia: 'atualizado desde a última correção até dezembro de 2026, pelo critério do Ato da Mesa nº 104/1988 (art. 6º do Ato da Mesa nº 281/2026); o ato não informa o novo valor',
+  complemento: 'o complemento pela cota passa a seguir o limite do art. 60-D da Lei nº 8.112/1990 e pode cobrir também condomínio, IPTU e outros gastos de moradia no DF',
 }
+export const estimativaCota2027 = (valor) => Math.round(valor * A_PARTIR_DE_2027.fatorCota * 100) / 100
 
 /** Emendas individuais ao Orçamento (impositivas). */
 export const EMENDAS = {

@@ -2,7 +2,7 @@ import React from 'react'
 import { formater } from '../../utils'
 import { useDadosMoradia } from '../../services/moradia.js'
 import { moradiaDoDeputado, urlDetalhe, URL_MORADIA } from '../../analises/moradia.js'
-import { BENEFICIOS } from '../../custoMandato.js'
+import { BENEFICIOS, A_PARTIR_DE_2027 } from '../../custoMandato.js'
 
 const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`
 
@@ -59,7 +59,9 @@ const Moradia = ({ deputado }) => {
         <p className="muted">
           Quem não ocupa apartamento funcional pode receber auxílio-moradia de até {formater.format(BENEFICIOS.auxilioMoradia)} por mês
           (fixo, com imposto de renda, ou por reembolso do aluguel); se o aluguel passar disso, a diferença pode sair da cota
-          parlamentar, até {formater.format(BENEFICIOS.complementoPelaCota)}. Fonte: <a href={URL_MORADIA} target="_blank" rel="noopener noreferrer">pesquisa
+          parlamentar, até {formater.format(BENEFICIOS.complementoPelaCota)}. A partir de 01/02/2027 (<a href={A_PARTIR_DE_2027.url} target="_blank" rel="noopener noreferrer">Ato
+          da Mesa nº 281/2026 ↗</a>), o auxílio-moradia é atualizado pela inflação desde a última correção, e o complemento pela cota passa
+          a seguir o limite da Lei nº 8.112/1990 e pode cobrir também condomínio e IPTU. Fonte: <a href={URL_MORADIA} target="_blank" rel="noopener noreferrer">pesquisa
           de imóveis funcionais e auxílio-moradia da Câmara ↗</a>{d.geradoEm && <>, consultada em {new Date(d.geradoEm).toLocaleDateString('pt-BR')}</>}.
         </p>
       </div>
