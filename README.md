@@ -75,6 +75,18 @@ publica o agregado em `dados/emendas/portal.json.gz` e só baixa os arquivos do 
 `scripts/dados-estaticos/emendas-semente.json.gz` (arquivos do Portal de 17/12/2026). Com os zips já baixados:
 `--emendas-local <pasta>`.
 
+
+## Eleição
+
+A aba *Eleição* mostra a votação do deputado em cada eleição que o levou a uma legislatura (desde 1994), por
+município, com mapa (percentual do município, votos, ou onde foi o mais votado), posição no estado e concentração
+dos votos. Fonte: TSE, "Votação nominal por município e zona". A votação passada não muda: vem da semente
+`scripts/dados-estaticos/eleicoes-semente.json.gz` (com os nomes civis dos deputados, usados para achar o
+candidato; o gerador busca na API os que faltarem e os guarda em `dados/eleicoes/nomes.json`). Os mapas (malha
+municipal do IBGE) ficam em `public/mapas/<UF>.json`. Regras em `src/analises/eleicoes.js` (o mesmo arquivo do
+senadoEmDados). Depois de uma eleição nova: `node scripts/dados-estaticos/tse-semente.mjs --saida
+scripts/dados-estaticos/eleicoes-semente.json.gz --nomes <indice.json dos sites>` (lê o TSE por partes, ou `--zips <pasta>`).
+
 ## Available Scripts
 
 In the project directory, you can run:

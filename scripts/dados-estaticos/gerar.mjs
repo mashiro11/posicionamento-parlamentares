@@ -35,7 +35,9 @@
  * Brasília (apartamento funcional, auxílio-moradia e complemento pela cota), por ano, vai para
  * moradia.json (ver moradia.mjs). As emendas parlamentares individuais e os apoios a emendas de
  * comissão e de relator (Portal da Transparência) vão para emendas/ (ver emendas.mjs): os arquivos
- * do Portal só são baixados de novo a cada --emendas-max-dias, e nunca no modo reaproveitar.
+ * do Portal só são baixados de novo a cada --emendas-max-dias, e nunca no modo reaproveitar. A votação
+ * de cada deputado nas eleições (TSE, por município) vai para eleicoes/ (ver eleicoes.mjs), a partir da
+ * semente eleicoes-semente.json.gz; os nomes civis (usados para achar o candidato) ficam em eleicoes/nomes.json.
  * Se a API falhar para vários deputados seguidos (fora do ar), a etapa para de consultá-la
  * e os demais mantêm os dados anteriores. Nada já publicado é apagado por uma falha, e uma
  * resposta com bem menos despesas do que a versão anterior é descartada como suspeita.
@@ -56,6 +58,7 @@ import { gerarAssessores } from './assessores.mjs'
 import { gerarPresenca } from './presenca.mjs'
 import { gerarMoradia } from './moradia.mjs'
 import { obterAgregado, gravarEmendas } from './emendas.mjs'
+import { lerSemente, gravarEleicoes } from './eleicoes.mjs'
 
 const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -77,6 +80,7 @@ const MODULOS = {
   presenca: 'src/analises/presenca.js',
   moradia: 'src/analises/moradia.js',
   emendas: 'src/analises/emendas.js',
+  eleicoes: 'src/analises/eleicoes.js',
 }
 
 async function carregarModulos() {
@@ -655,6 +659,35 @@ async function main() {
     erros.push(`emendas: ${e.message}`)
   }
 
+  // 6. Eleições (TSE): votação de cada deputado, por município, em cada legislatura desde 1994
+  const eleicoes = { atualizado: false }
+  try {
+    const semente = lerSemente(path.join(RAIZ, 'scripts', 'dados-estaticos', 'eleicoes-semente.json.gz'))
+    if (!semente) throw new Error('semente das eleições ausente')
+    // nomes civis: da execução anterior, da semente e, no modo atualizar, da API para quem faltar
+    let civis = { ...((semente.civis && semente.civis.camara) || {}) }
+    try { Object.assign(civis, JSON.parse((await anterior.bytes('eleicoes/nomes.json')).toString('utf8'))) } catch (e) { /* sem anterior */ }
+    if (args.modo === 'atualizar') {
+      const faltam = indice.deputados.filter((d) => !civis[d.id])
+      for (const d of faltam) {
+        try {
+          const r = await comRetentativas(() => axios.get(`${API}/deputados/${d.id}`, { timeout: args.timeoutSegundos * 1000, headers: { Accept: 'application/json' } }), 2)()
+          if (r.data && r.data.dados && r.data.dados.nomeCivil) civis[d.id] = r.data.dados.nomeCivil
+        } catch (e) { /* tenta na próxima execução */ }
+      }
+    }
+    const ids = new Set(indice.deputados.map((d) => String(d.id)))
+    civis = Object.fromEntries(Object.entries(civis).filter(([id]) => ids.has(String(id))))
+    saida.gravar('eleicoes/nomes.json', civis)
+    const pessoas = indice.deputados.map((d) => ({
+      id: d.id, nome: d.nome, outrosNomes: civis[d.id] ? [civis[d.id]] : [], uf: d.siglaUf, legislaturas: d.legislaturas || [d.idLegislatura],
+    }))
+    Object.assign(eleicoes, { atualizado: true, ...gravarEleicoes({ e: m.eleicoes, semente, pessoas, casa: 'dep', gravar: saida.gravar, agora }) })
+  } catch (e) {
+    eleicoes.motivo = e.message
+    erros.push(`eleições: ${e.message}`)
+  }
+
   const meta = {
     formato: FORMATO_ESTATICO,
     versao: VERSAO_ESTATICO,
@@ -668,6 +701,7 @@ async function main() {
     presenca,
     moradia,
     emendas,
+    eleicoes,
     erros: erros.slice(0, 200),
     arquivos: saida.arquivos + 1,
     bytes: saida.bytes,
