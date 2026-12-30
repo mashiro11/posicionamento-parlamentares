@@ -36,3 +36,7 @@
 .eleicao-notas { margin: 14px 0 6px; font-size: 12px; }
 .eleicao-notas summary { cursor: pointer; color: #374151; }
 .eleicao-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
+.eleicao-emendas { margin: 10px 0; padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; }
+.eleicao-emendas h5 { margin: 0 0 4px; font-size: 13px; }
+.eleicao-emendas ul { margin: 4px 0; padding-left: 18px; line-height: 1.5; }
+.eleicao-emendas p { margin: 4px 0 0; }

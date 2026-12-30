@@ -36,3 +36,4 @@
 .emendas-notas { margin: 14px 0 6px; font-size: 12px; }
 .emendas-notas summary { cursor: pointer; color: #374151; }
 .emendas-notas ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
+.emendas-cruzamento { margin: 8px 0; padding: 6px 10px; background: #fffbeb; border-left: 3px solid #f59e0b; border-radius: 4px; line-height: 1.45; }
