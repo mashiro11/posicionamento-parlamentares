@@ -60,6 +60,21 @@ a página de resultados traz a lista completa do período embutida (`window.dado
 não responder, fica o arquivo anterior. O campo de dias de "ocupação irregular" é guardado, mas não exibido,
 porque a Câmara não informa o critério.
 
+
+## Emendas parlamentares
+
+A aba *Emendas* dos detalhes mostra, por orçamento, as emendas individuais do deputado (empenhado, pago, quem
+recebeu, municípios, entidades privadas e empresas, transferências especiais "Pix") e os apoios a emendas de
+comissão (RP 8) e de relator (RP 9), comparados à mediana da Câmara. Fonte: Portal da Transparência (CGU),
+`download-de-dados/emendas-parlamentares/UNICO` e `apoiamento-emendas-parlamentares-documentos/<ano>`.
+
+O autor é ligado ao deputado pelo nome, pelos anos do mandato e pelo estado que mais recebeu (ver
+`src/analises/emendas.js`, o mesmo arquivo do senadoEmDados). O gerador (`scripts/dados-estaticos/emendas.mjs`)
+publica o agregado em `dados/emendas/portal.json.gz` e só baixa os arquivos do Portal de novo a cada
+`--emendas-max-dias` (6), nunca no modo `reaproveitar`. Sem download nem agregado anterior, usa
+`scripts/dados-estaticos/emendas-semente.json.gz` (arquivos do Portal de 17/12/2026). Com os zips já baixados:
+`--emendas-local <pasta>`.
+
 ## Available Scripts
 
 In the project directory, you can run:

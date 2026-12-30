@@ -17,6 +17,9 @@
  *   --timeout-segundos <n>    tempo máximo de cada requisição à API (padrão 60).
  *   --deputados <id,id,...>   só estes deputados (testes).
  *   --max <n>                 só os n primeiros deputados (testes).
+ *   --emendas-local <pasta>   lê as emendas dos zips já baixados do Portal da Transparência
+ *                             (EmendasParlamentares.zip e AAAA_ApoiamentoEmendasParlamentares.zip).
+ *   --emendas-max-dias <n>    idade máxima do agregado de emendas antes de baixar de novo (padrão 6).
  *
  * Ordem de trabalho (modo atualizar):
  *   1. gastos de todos os deputados (até 60% do tempo): legislatura atual e legislaturas
@@ -30,7 +33,9 @@
  * (arquivos anuais de votações e votos + histórico de exercício de cada deputado na API) é
  * gravada em presenca.json (ver presenca.mjs); se falhar, fica o arquivo anterior. E a moradia em
  * Brasília (apartamento funcional, auxílio-moradia e complemento pela cota), por ano, vai para
- * moradia.json (ver moradia.mjs).
+ * moradia.json (ver moradia.mjs). As emendas parlamentares individuais e os apoios a emendas de
+ * comissão e de relator (Portal da Transparência) vão para emendas/ (ver emendas.mjs): os arquivos
+ * do Portal só são baixados de novo a cada --emendas-max-dias, e nunca no modo reaproveitar.
  * Se a API falhar para vários deputados seguidos (fora do ar), a etapa para de consultá-la
  * e os demais mantêm os dados anteriores. Nada já publicado é apagado por uma falha, e uma
  * resposta com bem menos despesas do que a versão anterior é descartada como suspeita.
@@ -50,6 +55,7 @@ import zlib from 'zlib'
 import { gerarAssessores } from './assessores.mjs'
 import { gerarPresenca } from './presenca.mjs'
 import { gerarMoradia } from './moradia.mjs'
+import { obterAgregado, gravarEmendas } from './emendas.mjs'
 
 const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -70,6 +76,7 @@ const MODULOS = {
   anp: 'src/analises/anp.js',
   presenca: 'src/analises/presenca.js',
   moradia: 'src/analises/moradia.js',
+  emendas: 'src/analises/emendas.js',
 }
 
 async function carregarModulos() {
@@ -94,7 +101,7 @@ async function carregarModulos() {
 // Argumentos
 // ---------------------------------------------------------------------------
 function lerArgumentos(argv) {
-  const a = { modo: 'atualizar', limiteMinutos: 300, paralelo: null, timeoutSegundos: 60 }
+  const a = { modo: 'atualizar', limiteMinutos: 300, paralelo: null, timeoutSegundos: 60, emendasMaxDias: 6 }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
     const v = () => {
@@ -111,6 +118,8 @@ function lerArgumentos(argv) {
     else if (k === '--timeout-segundos') a.timeoutSegundos = Number(v())
     else if (k === '--deputados') a.deputados = v().split(',').map((s) => Number(s.trim())).filter(Boolean)
     else if (k === '--max') a.max = Number(v())
+    else if (k === '--emendas-local') a.emendasLocal = path.resolve(v())
+    else if (k === '--emendas-max-dias') a.emendasMaxDias = Number(v())
     else if (k === '--help' || k === '-h') a.ajuda = true
     else throw new Error(`Opção desconhecida: ${k}`)
   }
@@ -609,6 +618,43 @@ async function main() {
     deputados: deputados.map((d) => registros.get(d.id)).filter(Boolean),
   }
   saida.gravar('indice.json', indice)
+
+  // 5. Emendas parlamentares (Portal da Transparência): individuais e apoios a emendas de comissão/relator
+  const emendas = { atualizado: false }
+  try {
+    let ant = null
+    try { ant = await anterior.bytes('emendas/portal.json.gz') } catch (e) { /* sem agregado anterior */ }
+    const r = await obterAgregado({
+      e: m.emendas,
+      baixar: comRetentativas(async (url) => Buffer.from((await axios.get(url, {
+        responseType: 'arraybuffer', timeout: 900000, maxContentLength: Infinity, maxBodyLength: Infinity,
+        headers: { 'User-Agent': 'posicionamento-parlamentares (gerador de dados estaticos; github.com/mashiro11)' },
+      })).data), 3),
+      anterior: ant,
+      pastaLocal: args.emendasLocal,
+      semente: path.join(RAIZ, 'scripts', 'dados-estaticos', 'emendas-semente.json.gz'),
+      semDownload: args.modo === 'reaproveitar',
+      maxDias: args.emendasMaxDias,
+      agora,
+    })
+    erros.push(...r.problemas.map((x) => `emendas: ${x}`))
+    if (r.agregado) {
+      const pessoas = indice.deputados.map((d) => ({ id: d.id, nome: d.nome, uf: d.siglaUf, ...m.emendas.anosDaLegislatura(d.legislaturas || [d.idLegislatura]) }))
+      const res = gravarEmendas({
+        e: m.emendas, agregado: r.agregado, pessoas, gravar: saida.gravar, agora,
+        fonte: 'Portal da Transparência (CGU) — emendas parlamentares e apoiamento de emendas (https://portaldatransparencia.gov.br/download-de-dados)',
+      })
+      Object.assign(emendas, { atualizado: true, origem: r.origem, dadosDe: r.agregado.geradoEm, ...res })
+      console.log(`Emendas: ${r.origem}; dados de ${r.agregado.geradoEm}.`)
+    } else {
+      emendas.motivo = 'sem download, agregado anterior ou semente'
+      erros.push(`emendas: ${emendas.motivo}`)
+    }
+  } catch (e) {
+    emendas.motivo = e.message
+    erros.push(`emendas: ${e.message}`)
+  }
+
   const meta = {
     formato: FORMATO_ESTATICO,
     versao: VERSAO_ESTATICO,
@@ -621,6 +667,7 @@ async function main() {
     anp,
     presenca,
     moradia,
+    emendas,
     erros: erros.slice(0, 200),
     arquivos: saida.arquivos + 1,
     bytes: saida.bytes,

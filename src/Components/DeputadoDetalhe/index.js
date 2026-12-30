@@ -13,6 +13,7 @@ import { cotaMensal } from '../../auxData.js'
 import { legislaturaAtual, getLegislatura, PRIMEIRA_LEGISLATURA_COM_DESPESAS } from '../../legislaturas.js'
 import { cargoDaMesa, SOBRE_A_MESA } from '../../mesaDiretora.js'
 import Moradia from './Moradia.js'
+import Emendas from './Emendas.js'
 import '../Charts/charts.css'
 
 const Legislaturas = ({ atual, participou, selecionada, onSelect }) => {
@@ -126,7 +127,7 @@ const CargoNaMesa = ({ membro }) => {
 }
 
 const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, exportacao, prioritize, atualizarDaApi, membroMesa }) => {
-  const [aba, setAba] = React.useState(0) // 0: gastos, 1: projetos
+  const [aba, setAba] = React.useState(0) // 0: gastos, 1: projetos, 2: emendas
   const atual = deputado.idLegislatura || legislaturaAtual()
   const [legislatura, setLegislatura] = React.useState(atual)
   // Visualização dos gastos (0: todo o período, 1: por ano, 2: por mês), mantida ao trocar de legislatura
@@ -211,6 +212,7 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
       <Tabs value={aba} onChange={(e, v) => setAba(v)} indicatorColor="primary" style={{ marginTop: 12, borderBottom: '1px solid #e5e7eb' }}>
         <Tab label="Gastos" />
         <Tab label="Projetos" />
+        <Tab label="Emendas" />
       </Tabs>
 
       {aba === 0 ? (
@@ -233,6 +235,8 @@ const DeputadoDetalhe = ({ deputado, getEntry, getProjetos, getHistorico, export
             onPeriodo={setPeriodoIdx}
           />
         </>
+      ) : aba === 2 ? (
+        <Emendas parlamentar={deputado} uf={deputado.siglaUf} />
       ) : (
         <>
           <OrigemDosDados entry={getProjetos ? getProjetos(deputado) : null}
