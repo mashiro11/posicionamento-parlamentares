@@ -85,6 +85,9 @@ jobs:
         env:
           LIMITE: ${{ inputs.limite_minutos || '300' }}
           SITE: ${{ steps.pages.outputs.base_url }}
+          # Chave da API do Portal da Transparência (opcional): documentos das emendas pagas a empresas.
+          # Settings → Secrets and variables → Actions → New repository secret: PORTAL_TRANSPARENCIA_CHAVE
+          PORTAL_TRANSPARENCIA_CHAVE: ${{ secrets.PORTAL_TRANSPARENCIA_CHAVE }}
         run: |
           node scripts/dados-estaticos/gerar.mjs \
             --saida _dados_novos \

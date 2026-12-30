@@ -20,6 +20,8 @@
  *   --emendas-local <pasta>   lê as emendas dos zips já baixados do Portal da Transparência
  *                             (EmendasParlamentares.zip e AAAA_ApoiamentoEmendasParlamentares.zip).
  *   --emendas-max-dias <n>    idade máxima do agregado de emendas antes de baixar de novo (padrão 6).
+ *   --documentos-minutos <n>  tempo máximo lendo documentos de emendas na API do Portal (padrão 20). Só com
+ *                             a chave da API na variável de ambiente PORTAL_TRANSPARENCIA_CHAVE.
  *
  * Ordem de trabalho (modo atualizar):
  *   1. gastos de todos os deputados (até 60% do tempo): legislatura atual e legislaturas
@@ -57,7 +59,7 @@ import zlib from 'zlib'
 import { gerarAssessores } from './assessores.mjs'
 import { gerarPresenca } from './presenca.mjs'
 import { gerarMoradia } from './moradia.mjs'
-import { obterAgregado, gravarEmendas } from './emendas.mjs'
+import { obterAgregado, gravarEmendas, gravarGz, clienteApiPortal, lerCacheDocumentos, buscarDocumentosEmendas, emendasComEmpresa } from './emendas.mjs'
 import { lerSemente, gravarEleicoes } from './eleicoes.mjs'
 
 const LIMITE_FALHAS_SEGUIDAS = 10 // deputados seguidos com falha na API: a etapa para de consultá-la
@@ -105,7 +107,7 @@ async function carregarModulos() {
 // Argumentos
 // ---------------------------------------------------------------------------
 function lerArgumentos(argv) {
-  const a = { modo: 'atualizar', limiteMinutos: 300, paralelo: null, timeoutSegundos: 60, emendasMaxDias: 6 }
+  const a = { modo: 'atualizar', limiteMinutos: 300, paralelo: null, timeoutSegundos: 60, emendasMaxDias: 6, documentosMinutos: 20 }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
     const v = () => {
@@ -124,6 +126,7 @@ function lerArgumentos(argv) {
     else if (k === '--max') a.max = Number(v())
     else if (k === '--emendas-local') a.emendasLocal = path.resolve(v())
     else if (k === '--emendas-max-dias') a.emendasMaxDias = Number(v())
+    else if (k === '--documentos-minutos') a.documentosMinutos = Number(v())
     else if (k === '--help' || k === '-h') a.ajuda = true
     else throw new Error(`Opção desconhecida: ${k}`)
   }
@@ -644,8 +647,29 @@ async function main() {
     erros.push(...r.problemas.map((x) => `emendas: ${x}`))
     if (r.agregado) {
       const pessoas = indice.deputados.map((d) => ({ id: d.id, nome: d.nome, uf: d.siglaUf, ...m.emendas.anosDaLegislatura(d.legislaturas || [d.idLegislatura]) }))
+      // documentos das emendas pagas a empresas (destino e descrição da compra): API do Portal, com chave
+      let docs = { versao: 1, emendas: {} }
+      try { docs = lerCacheDocumentos(await anterior.bytes('emendas/documentos.json.gz')) } catch (e) { /* sem cache */ }
+      const chave = process.env.PORTAL_TRANSPARENCIA_CHAVE
+      if (chave && args.modo === 'atualizar') {
+        const { porPessoa } = m.emendas.atribuir(r.agregado, pessoas)
+        const codigos = emendasComEmpresa(r.agregado, [...porPessoa.values()].flatMap((x) => x.autores))
+        const api = clienteApiPortal({
+          chave,
+          http: async (url, headers, timeout) => {
+            const resp = await axios.get(url, { headers, timeout, validateStatus: () => true })
+            return { status: resp.status, json: async () => resp.data }
+          },
+        })
+        const rd = await buscarDocumentosEmendas({ api, cache: docs, codigos, prazo: Date.now() + args.documentosMinutos * 60000, agora })
+        emendas.documentos = { buscadas: rd.buscadas, pendentes: rd.pendentes, noCache: Object.keys(docs.emendas).length }
+        if (rd.erro) erros.push(`documentos das emendas: ${rd.erro}`)
+      } else {
+        emendas.documentos = { noCache: Object.keys(docs.emendas).length, motivo: chave ? 'modo reaproveitar' : 'sem chave da API (PORTAL_TRANSPARENCIA_CHAVE)' }
+      }
+      if (Object.keys(docs.emendas).length) saida.gravar('emendas/documentos.json.gz', gravarGz(docs))
       const res = gravarEmendas({
-        e: m.emendas, agregado: r.agregado, pessoas, gravar: saida.gravar, agora,
+        e: m.emendas, agregado: r.agregado, pessoas, gravar: saida.gravar, agora, documentos: Object.keys(docs.emendas).length ? docs : null,
         fonte: 'Portal da Transparência (CGU) — emendas parlamentares e apoiamento de emendas (https://portaldatransparencia.gov.br/download-de-dados)',
       })
       Object.assign(emendas, { atualizado: true, origem: r.origem, dadosDe: r.agregado.geradoEm, ...res })
